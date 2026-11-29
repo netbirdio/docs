@@ -41,7 +41,7 @@ NetBird recognises two cluster types, distinguished by the `type` field on the `
 | **Visible to other accounts** | Yes, as an available cluster in their service-creation flow | No — only the owning account sees it |
 | **Delete from dashboard** | Not allowed | Allowed (account owner only) |
 
-Both cluster types appear together on the **Clusters** page. The **Type** badge next to the cluster name marks each row as **shared** or **account**, the **Status** column shows whether at least one proxy in the cluster has heartbeated within the last two minutes, and the **Features** column lists the capabilities reported by the connected proxies:
+Both cluster types appear together on the **Clusters** page, which has **Cluster**, **Connected Proxies**, and **Features** columns. A status dot before the cluster name indicates whether at least one proxy in the cluster has heartbeated within the last two minutes, an icon with a tooltip marks each row as shared or account, and the **Features** column lists the capabilities reported by the connected proxies:
 
 | Feature badge | Meaning |
 |---------------|---------|
@@ -62,8 +62,8 @@ A BYOP proxy is an instance of the same `netbirdio/reverse-proxy` Docker image u
 
 - Only services from your account are streamed to the proxy.
 - The cluster address (your `NB_PROXY_DOMAIN`) is reserved across the management instance: no other account, and no management-wide self-hosted proxy on the same management, can register a proxy on the same domain.
-- Revoking the token disconnects all proxies registered with it within roughly one heartbeat interval (~60 seconds).
-- Deleting a self-hosted proxy from the dashboard removes its database record and hides the cluster from the API and dashboard. A proxy process that is still running keeps its existing gRPC stream open until it is stopped or its token is revoked, but it will no longer appear in the cluster list.
+- Revoking the token disconnects all proxies registered with it from management within roughly one heartbeat interval (~60 seconds), though a running proxy keeps serving the services it already has until it is stopped.
+- Deleting a self-hosted proxy from the dashboard removes its database record, but if a proxy process is still running, its next heartbeat re-creates the cluster within about a minute. Stop the proxy and revoke its token first so the deletion sticks.
 
 Once registered, your BYOP proxy:
 
@@ -187,7 +187,7 @@ Click **Finish Setup** to close the wizard.
 
 ### Step 5: Verify the proxy is connected
 
-Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a count of connected proxies and an **Online** badge. A non-zero connected count means at least one replica is alive and exchanging mappings with management.
+Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a status dot before the cluster name and a count of connected proxies. A non-zero connected count means at least one replica is alive and exchanging mappings with management.
 
 <p>
     <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="Clusters page showing a connected account cluster with one proxy" className="imagewrapper-big"/>
@@ -368,7 +368,7 @@ docker run -d \
 The **Clusters** page lists each cluster reachable from your account, its **Online** status, the count of currently connected proxies, and the feature flags (custom ports, subdomain requirement, CrowdSec, private) reported by its proxies. The same data is available via `GET /api/reverse-proxies/clusters` — each entry carries a `type` field (`"account"` for BYOP clusters you own, `"shared"` for platform-managed clusters). The **Delete** action is only available on account clusters. From the page you can:
 
 - **Refresh** to pull fresh status.
-- **Delete** an account cluster — this removes the cluster's database record and hides it from the API and dashboard. The same is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`. Note that any proxy process still running with the cluster's token keeps its gRPC stream open until you stop it or revoke the token. To fully tear down an account cluster, delete it *and* either stop the proxy container or revoke its token.
+- **Delete** an account cluster — this removes the cluster's database record. The same is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`. If a proxy process is still running with the cluster's token, its next heartbeat re-creates the cluster within about a minute. To tear down an account cluster permanently, stop the proxy container and revoke its token before deleting the cluster.
 
 ### Manage tokens
 
@@ -384,7 +384,7 @@ curl -X DELETE <MANAGEMENT_URL>/api/reverse-proxies/proxy-tokens/<tokenId> \
   -H "Authorization: Token <PAT>"
 ```
 
-Within roughly one heartbeat interval (60 seconds) of a revoke, every proxy registered with that token loses its gRPC stream and its services stop being served. Restart the proxy with a new token to bring it back.
+Within roughly one heartbeat interval (60 seconds) of a revoke, every proxy registered with that token loses its gRPC stream to management, though it keeps serving the services it already has until it is stopped. Restart the proxy with a new token to reconnect it to management.
 
 ## Troubleshooting
 
