@@ -60,6 +60,8 @@ preSharedKey="$NULL"                       # secret; redacted in log
 allowServerSSH="$NULL"
 allowRemoteJobs="$NULL"
 debugBundleUploadURL="$NULL"                # HTTPS URL with a host; overrides management
+allowServerVNC="$NULL"
+disableVNCApproval="$NULL"
 blockInbound="$NULL"
 disableAutoConnect="$NULL"
 disableAutostart="$NULL"
@@ -234,6 +236,8 @@ main() {
   is_set "$allowServerSSH"            && emit_secure_bool allowServerSSH "$allowServerSSH" false
   is_set "$allowRemoteJobs"           && emit_secure_bool allowRemoteJobs "$allowRemoteJobs" false
   is_set "$debugBundleUploadURL"      && emit_string  debugBundleUploadURL      "$debugBundleUploadURL"
+  is_set "$allowServerVNC"            && emit_secure_bool allowServerVNC "$allowServerVNC" false
+  is_set "$disableVNCApproval"        && emit_secure_bool disableVNCApproval "$disableVNCApproval" false
   is_set "$blockInbound"              && emit_secure_bool blockInbound "$blockInbound" true
   is_set "$disableAutoConnect"        && emit_bool    disableAutoConnect        "$disableAutoConnect"
   is_set "$disableAutostart"          && emit_bool    disableAutostart          "$disableAutostart"
