@@ -1,0 +1,233 @@
+import { Note, Warning } from '@/components/mdx'
+
+export const description =
+  'Give a customer or partner access to an internal HTTP API at a fixed HTTPS URL, authenticated by a token in a request header, without a NetBird client on their side and without opening inbound ports on yours.'
+
+# Clientless Access to LLM APIs via Reverse Proxy
+
+You run an API inside your network, for example a self-hosted LLM API, and a customer needs to call it from their own systems. They cannot install the NetBird client on those systems, and you do not want to open ports 80 or 443 on your firewall to reach the API host.
+
+This guide shows how to publish the API with the [NetBird Reverse Proxy](/manage/reverse-proxy). The customer calls a fixed HTTPS URL and sends an access token in a request header on every call. The proxy checks the token and forwards only requests with the right token through the NetBird tunnel to your API.
+
+## What You'll Achieve
+
+```
+Customer system ──► NetBird proxy ──► NetBird tunnel ──► llm-server
+  (no NetBird,        (HTTPS URL,                          (peer, API on
+   X-Proxy-Token)      checks the token)                    port 8080)
+```
+
+After following this guide, the customer can call `https://llm-api.<base-domain>` with the header `X-Proxy-Token`. A request with a missing or wrong token gets `401` from the proxy and never reaches your API. The API host connects out to NetBird and accepts no inbound connections from the internet.
+
+## Two Ways to Reach the API
+
+The proxy can reach your API in two ways:
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-diagram.png" alt="Reverse proxy traffic flow diagram showing User to Proxy Service (TLS) through WireGuard tunnel to either a NetBird Peer directly or via a Routing Peer to a Network Resource" className="imagewrapper-big"/>
+</p>
+
+1. **Via a NetBird peer.** The API host runs the NetBird client. This guide uses this way.
+2. **Via a network resource.** Your API host does not run the NetBird client. A routing peer, a NetBird peer on the same LAN, forwards the traffic to it. Before Step 2, create a [Network](/manage/networks) with the API host as a resource and that peer as its routing peer.
+
+Only Step 2 differs: there you select the resource instead of the peer.
+
+## When Not to Use This
+
+- **The caller can run the NetBird client.** Enroll their system as a peer instead. A peer gets identity-based [access policies](/manage/access-control) and per-peer audit, which a shared token cannot provide.
+- **The callers are people in a browser.** Use [SSO authentication](/manage/reverse-proxy/authentication) on the service, so each person signs in as themselves.
+- **You need to know which caller made a request.** The token is a shared secret. The access log records the source address and that a request used header authentication, not which token or which person sent it.
+
+<Note>
+    Reverse Proxy is currently in beta. See the [Reverse Proxy overview](/manage/reverse-proxy) for availability.
+</Note>
+
+## Example Setup
+
+The steps use these values. Replace them with your own.
+
+| Item | Example value |
+|---|---|
+| API host, running the NetBird client | `llm-server` |
+| API on that host | plain HTTP on port `8080` |
+| Service subdomain | `llm-api` |
+| Token header | `X-Proxy-Token` |
+| Customer's egress IP range | `203.0.113.0/24` |
+
+## Prerequisites
+
+- A NetBird account with the 'Services' permission module ('Network Admin' role or higher).
+- The NetBird client [installed](/get-started/install) and connected on the API host. The host needs outbound internet access only. If the host cannot run the client, make it a resource in a [Network](/manage/networks) with a routing peer.
+- Self-hosted only: a proxy instance connected to your management server. See [Self-hosted proxy setup](/manage/reverse-proxy#self-hosted-proxy-setup).
+- The IP ranges the customer's systems call from, if they are fixed. Ask the customer for them.
+
+## Step 1: Generate a Token
+
+Generate a long random value on your own machine:
+
+```bash
+openssl rand -hex 32
+```
+
+Keep the output for Steps 3 and 5. NetBird stores only a hash of the value and never shows it again, so save it in your secret manager now.
+
+<Warning>
+    Use a long random token, not a word or a short code. The proxy does not slow down or block a caller that sends wrong tokens.
+</Warning>
+
+## Step 2: Enter the Service Details
+
+1. In the dashboard, go to **Networking** > **Reverse Proxy** > **Services** and click **Add Service**.
+2. On the **Service** tab, enter the subdomain `llm-api` and select a base domain. The subdomain and base domain together form the URL you give the customer.
+3. Leave **Service Type** on **HTTPS Service**.
+4. Click **Add Target**. In the picker, open the **Peers** tab and select `llm-server`. If the API host is a network resource, select it on the **Resources** tab.
+5. Leave the protocol on `http://`, set **Port** to `8080`, and click **Add Target** at the bottom of the dialog.
+
+Nothing is saved yet. The service is created, and its URL goes live, when you click **Add Service** on the **Advanced Settings** tab in Step 4.
+
+## Step 3: Require the Token
+
+1. Switch to the **Authentication** tab.
+2. Next to **HTTP Headers**, click **Add**.
+3. The type list shows **Basic Auth**. Change it to **Custom Header**.
+4. In **Name**, enter `X-Proxy-Token`. In **Value**, paste the token from Step 1.
+5. Click **Add Headers**. **HTTP Headers** now shows **Enabled**.
+
+Do not add SSO, Password or PIN Code. A request that passes any enabled method gets in, so each extra method is another way past the token.
+
+## Step 4: Restrict Source Addresses and Create the Service
+
+If the customer calls from fixed IP ranges, allow only those ranges.
+
+1. Switch to the **Access Control** tab and click **Add Rule**.
+2. In the new rule, keep **Allow Only**, change the second list from **Country** to **CIDR Block**, and enter the customer's IP range, for example `203.0.113.0/24`. For a second range, click **Add Rule** again.
+3. Switch to the **Advanced Settings** tab and click **Add Service**.
+
+A request from an address outside those IP ranges gets `403`, even with the right token.
+
+If the customer has no fixed IP ranges, add no rule: go straight to **Advanced Settings** and click **Add Service**. The token is then the only gate.
+
+<Warning>
+    Check that **HTTP Headers** shows **Enabled** before you click **Add Service**. A service created with no authentication method lets anyone with the URL call your API.
+</Warning>
+
+## Step 5: Verify
+
+The new service shows **Issuing certificate...** in the service list for a few seconds. Wait until that message is gone before you send a request.
+
+Run these checks before you hand anything over. If you added rules in Step 4 and your own address is not in them, every check returns `403`. To test from your own address, click the **⋮** menu at the end of the service's row, click **Edit**, add an **Allow Only** rule of type **CIDR Block** for your address (for example `198.51.100.7/32`) on the **Access Control** tab, and click **Save Changes**. Remove that rule the same way after this step.
+
+Set the URL and the token in your shell:
+
+```bash
+export API_URL=https://llm-api.<base-domain>
+export TOKEN=<the token from Step 1>
+```
+
+A request with no token must be refused:
+
+```bash
+curl -i "$API_URL/v1/models"
+```
+
+The status is `401`.
+
+A request with a wrong token must be refused:
+
+```bash
+curl -i -H "X-Proxy-Token: wrong" "$API_URL/v1/models"
+```
+
+The status is `401`.
+
+A request with the right token must reach your API:
+
+```bash
+curl -i -H "X-Proxy-Token: $TOKEN" "$API_URL/v1/models"
+```
+
+The answer is your API's own response. `/v1/models` is an example path: use any path your API serves.
+
+If either of the first two requests returns your API's response instead of `401`, **HTTP Headers** is not enabled. Click **Edit** in the service's **⋮** menu and redo Step 3 before you share the URL.
+
+## Step 6: Hand Over the URL and Token
+
+Send the customer the URL and the token over a channel you trust for secrets. They add one header to every request:
+
+```bash
+curl -H "X-Proxy-Token: $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"my-model","messages":[{"role":"user","content":"Hello"}]}' \
+  "$API_URL/v1/chat/completions"
+```
+
+Replace `my-model` with a model your API serves. Many LLM servers, for example [Ollama](https://ollama.com), accept requests in this OpenAI format.
+
+### With an OpenAI Client Library
+
+If the customer uses an OpenAI client library, they set the header once and the library sends it on every request. This example uses the OpenAI Python client. It puts the token in `default_headers`, reads the URL and the token from the `API_URL` and `TOKEN` environment variables (set them as in Step 5), and prints a streamed answer:
+
+```python
+from os import environ as env
+from openai import OpenAI
+
+client = OpenAI(
+    base_url=env["API_URL"] + "/v1",
+    api_key="ignored",
+    default_headers={"X-Proxy-Token": env["TOKEN"]},
+)
+
+stream = client.chat.completions.create(
+    model="my-model",
+    messages=[{"role": "user", "content": "Say hello in five words."}],
+    stream=True,
+)
+for chunk in stream:
+    print(chunk.choices[0].delta.content or "", end="", flush=True)
+print()
+```
+
+`base_url` is the service URL followed by `/v1`.
+
+The library requires an `api_key` and sends it as an `Authorization: Bearer` header. The proxy does not check that header. If your API needs no key of its own, set `api_key` to any placeholder, such as `ignored`. If your API checks its own key, set it under **Custom Headers** in [Optional Settings on the Target](#optional-settings-on-the-target). Without that setting, the proxy forwards the library's header to your API unchanged.
+
+With a wrong token, the library raises `AuthenticationError` with status `401`.
+
+### What to Tell the Customer
+
+Tell the customer three things:
+
+- **Send the header on every request.** There is no login and no session. A request without the header gets `401`, even straight after a successful one.
+- **Send the value exactly as given.** The header name is not case-sensitive, but the value must match exactly, with no prefix such as `Bearer`.
+- **Call the HTTPS URL.** An `http://` request gets only a redirect, so scripts must use `https://`.
+
+## What the Proxy Does with a Request
+
+- **The token never reaches your API.** The proxy removes `X-Proxy-Token` from the request before it forwards it.
+- **Streaming and slow answers pass through.** The proxy sends each streamed chunk on as it arrives and by default sets no limit on how long an answer may take, so server-sent events and answers that take minutes to start both work.
+- **TLS ends at the proxy.** The proxy terminates HTTPS, reads the request, and forwards it to the API host inside the encrypted NetBird tunnel.
+
+## Optional Settings on the Target
+
+In the service list, click the arrow at the start of the service's row, click **Edit** on the target row below it, and expand **Optional Settings**. **Save Changes** in that dialog saves the target at once.
+
+- **Request Timeout.** Set a value such as `10s`. If the API host goes offline, the proxy answers `504` after that time, and the caller is not left waiting. The timeout covers connecting to your API, not the length of the answer, so it does not cut long responses.
+- **Custom Headers.** These are headers the proxy adds to forwarded requests, not the **HTTP Headers** entry from Step 3. If your API expects its own key, add it here, for example `Authorization` with the value `Bearer <your API key>`. The proxy adds this header to every forwarded request and replaces an `Authorization` header the customer sent, so the customer never holds your API's key.
+
+## Changing or Revoking the Token
+
+- **Rotate:** generate a new token as in Step 1, send it to the customer, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one, click **Save**, then **Save Changes**. The new token takes effect at **Save Changes**, and the old one stops working at once, so the customer must switch at the same moment. If the token leaked, do this as soon as possible.
+- **Revoke:** click **Disable** or **Delete** in the service's **⋮** menu. A disabled service gives no HTTP answer: the caller's connection fails. **Enable** in the same menu turns it back on. Removing only the `X-Proxy-Token` entry leaves the service running with no token check.
+
+## More Than One Customer
+
+Create one service per customer. Each customer then has their own URL, token, access control rules and [access log](/manage/reverse-proxy/access-logs), and you can revoke one without touching the others.
+
+## Security Boundaries
+
+- **The token is the caller's whole identity.** Anyone who holds it, and calls from an allowed address, is let through. Treat it like a password and rotate it when anyone who knew it, on either side, leaves.
+- **Publishing a service is itself an access grant.** Your access control policies do not govern traffic from the proxy to `llm-server`: a published service is reachable even if no policy allows it. Review the service list on the Reverse Proxy page as part of any access audit.
+
+## Summary
+
+The customer's system sends `X-Proxy-Token` with every request to `https://llm-api.<base-domain>`. The proxy accepts requests only from the allowed IP ranges (here `203.0.113.0/24`), checks the token, removes it, and carries the request through the NetBird tunnel to port `8080` on `llm-server`. Ports 80 and 443 stay closed on your firewall.

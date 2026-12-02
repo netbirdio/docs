@@ -1020,6 +1020,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/active-directory',
                     },
                     {
+                        title: 'Clientless Access to LLM APIs via Reverse Proxy',
+                        href: '/use-cases/remote-access/clientless-llm-api-access',
+                    },
+                    {
                         title: 'Clientless RDP for Third Parties',
                         href: '/use-cases/remote-access/clientless-rdp',
                     },
