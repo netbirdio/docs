@@ -74,6 +74,50 @@ If the wait check hangs, see [Installation script issues](/selfhosted/troublesho
 
 For existing NetBird installations, use the configuration templates in the sections below to manually configure your reverse proxy.
 
+## Post-quantum TLS
+
+TLS 1.3 can negotiate hybrid `X25519MLKEM768` key exchange when both the client and the TLS endpoint support it. This protects the TLS connection to your reverse proxy. WireGuard tunnels between peers have a separate key exchange; see [Post-quantum cryptography](/client/post-quantum-cryptography#post-quantum-tls).
+
+- **Traefik:** the bundled `traefik:v3.7.18` image supports `X25519MLKEM768` with its default TLS settings. Tests also confirmed negotiation with the older `v3.6.0` image used to check the earliest Traefik default in the v0.65.0 installer. Keep Traefik updated using the [dependency upgrade guide](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec).
+- **Caddy:** [Caddy 2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) introduced default support for `x25519mlkem768`. Older installations can still run a pre-2.10 image even if their Compose file uses the floating `caddy` or `caddy:2` tag. Follow [Upgrading legacy Caddy deployments](/selfhosted/maintenance/upgrade#upgrading-legacy-caddy-deployments).
+- **Other reverse proxies:** support depends on the TLS library, build, and configuration of the component terminating TLS. Verify the endpoint rather than inferring support from the NetBird version.
+
+### Custom TLS settings
+
+The NetBird proxy templates leave TLS curve selection at the proxy defaults. Keep those defaults unless you need an explicit restriction. A custom list containing only classical groups excludes ML-KEM even on a proxy that supports it.
+
+For Traefik, if you already set `curvePreferences` in a [dynamic TLS option](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/#curve-preferences), include `X25519MLKEM768` in that option:
+
+```yaml
+tls:
+  options:
+    default:
+      curvePreferences:
+        - X25519MLKEM768
+        - X25519
+        - CurveP256
+```
+
+Update the option that applies to your hostname, which may be a named option instead of `default`. [Go 1.24 and later](https://go.dev/doc/go1.24#crypto/tls) ignore curve-list order and use the list to determine which groups are enabled, so the hybrid group does not need to be first.
+
+For Caddy, leave the [`curves` setting](https://caddyserver.com/docs/caddyfile/directives/tls#syntax) unset, or include `x25519mlkem768` if you maintain an explicit list. TLS 1.3 must also remain enabled.
+
+### Verify TLS over TCP
+
+Use [OpenSSL 3.5 or later](https://docs.openssl.org/3.5/man1/openssl-s_client/) from a machine that can reach your deployment. Replace `netbird.example.com` with your hostname:
+
+```bash
+openssl version
+openssl s_client -connect netbird.example.com:443 \
+  -servername netbird.example.com \
+  -verify_hostname netbird.example.com -verify_return_error \
+  -tls1_3 -brief </dev/null
+```
+
+Check that certificate verification succeeds and the negotiated group is `X25519MLKEM768`. A result such as `X25519` alone is classical. This command uses the client's default group list; adding `-groups X25519MLKEM768` tests whether the endpoint can negotiate that group when it is the only one offered.
+
+The result applies to this client, endpoint, and TLS-over-TCP handshake. It does not establish what every browser or NetBird client negotiates, or verify HTTP/3 over QUIC. If a load balancer or CDN terminates TLS first, the probe checks that component; its connection to the origin needs separate verification. With TLS passthrough, the backend terminates TLS and determines the negotiated group.
+
 ---
 
 ## Combined Container Setup (v0.65.0+)
