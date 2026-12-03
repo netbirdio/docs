@@ -1,0 +1,89 @@
+import {Note} from "@/components/mdx";
+
+# SuperTokens with NetBird Self-Hosted
+
+[SuperTokens](https://supertokens.com/) is an open-source authentication solution for adding login, sessions and user management to your own applications.
+
+<Note>
+**Read before you start.** SuperTokens is primarily an authentication library for your own applications, not a stand-alone OIDC IdP. Its OAuth2 Provider ("Unified Login") feature, which is required to act as an OIDC provider for NetBird, is a **paid feature** and, according to the SuperTokens documentation, is **not included in the self-hosted core**. It also needs an Authorization Service built with the SuperTokens backend/frontend SDKs. Unless you already operate this setup, consider [Keycloak](/selfhosted/identity-providers/keycloak), [Zitadel](/selfhosted/identity-providers/zitadel), [Authentik](/selfhosted/identity-providers/authentik) or [Logto](/selfhosted/identity-providers/logto) instead.
+</Note>
+
+## Management Setup
+
+### Prerequisites
+
+- NetBird self-hosted with embedded IdP enabled
+- A SuperTokens deployment with the **OAuth2Provider** recipe enabled and a licence that includes it, with an Authorization Service (backend with the `OAuth2Provider` recipe and a frontend handling the login challenge)
+- The core API key and `CORE_API_ENDPOINT`
+- The NetBird server can reach your API domain and trusts its certificate
+
+### Step 1: Get the Redirect URL from NetBird
+
+In the NetBird Dashboard, go to **Settings** → **Identity Providers** → **Add Identity Provider**, select **Generic OIDC** and copy the **Redirect URL** (`https://netbird.example.com/oauth2/callback`).
+
+### Step 2: Create the OAuth2 Client
+
+```bash
+curl -X POST "<CORE_API_ENDPOINT>/recipe/oauth/clients" \
+  -H "api-key: <core-api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientName": "NetBird",
+    "responseTypes": ["code"],
+    "grantTypes": ["authorization_code", "refresh_token"],
+    "tokenEndpointAuthMethod": "client_secret_basic",
+    "scope": "openid profile offline_access email",
+    "redirectUris": ["https://netbird.example.com/oauth2/callback"]
+  }'
+```
+
+The response contains `clientId` and `clientSecret`. Save them immediately.
+
+<Note>
+The request above follows the SuperTokens documentation at the time of writing. Verify the field names against the documentation for your core version. NetBird also requests the `profile` scope; if you restrict the client's scopes, include `profile` or sign-in may fail.
+</Note>
+
+### Step 3: Find the Issuer
+
+The issuer is your API domain plus the `apiBasePath` (default `/auth`), for example `https://api.example.com/auth`. Verify it with the discovery document and use the value exactly:
+
+```bash
+curl -s https://api.example.com/auth/.well-known/openid-configuration | jq -r .issuer
+```
+
+### Step 4: Add SuperTokens in NetBird
+
+| Field | Value |
+|-------|-------|
+| Type | Generic OIDC |
+| Name | SuperTokens (or your preferred display name) |
+| Client ID | `clientId` from Step 2 |
+| Client Secret | `clientSecret` from Step 2 |
+| Issuer | From Step 3 |
+
+Click **Add Provider** and test by logging out and using the new button on the login page.
+
+### Configuring JWT 'groups' Claim
+
+SuperTokens has no native `groups` claim. Custom claims are added by overriding `buildIdTokenPayload` in the OAuth2Provider recipe on your backend. This is **not verified with NetBird**; inspect an ID token before enabling JWT group sync (**Settings** → **Groups**, **JWT claim** `groups`).
+
+---
+
+## Standalone Setup (Advanced)
+
+Not covered. Use the [embedded IdP](/selfhosted/identity-providers/local).
+
+## Troubleshooting
+
+- **Cannot create the client / endpoint not found**: the OAuth2Provider feature is not enabled or not licensed on your core.
+- **"Connector failed to initialize"**: the issuer differs from discovery `issuer`, or NetBird cannot reach/trust the API domain.
+- **"Invalid redirect URI"**: the client's `redirectUris` must contain NetBird's Redirect URL exactly.
+- **Missing email claim**: ensure the `email` scope is allowed for the client.
+
+---
+
+## Related Resources
+
+- [SuperTokens Documentation](https://supertokens.com/docs)
+- [Generic OIDC](/selfhosted/identity-providers/generic-oidc)
+- [Embedded IdP Overview](/selfhosted/identity-providers/local)

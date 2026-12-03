@@ -1,0 +1,108 @@
+import {Note} from "@/components/mdx";
+
+# Logto with NetBird Self-Hosted
+
+[Logto](https://logto.io/) is an open-source identity and access management platform built on OpenID Connect and OAuth 2.0. It supports sign-in experiences, social connectors, multi-factor authentication and role-based access control (RBAC).
+
+## Management Setup (Recommended)
+
+Add Logto as an external IdP directly in the NetBird Management Dashboard using the `oidc` (Generic OIDC) type.
+
+### Prerequisites
+
+- NetBird self-hosted with embedded IdP enabled
+- A running Logto instance (OSS or Logto Cloud) served over HTTPS, with admin access to the Logto Console
+- The NetBird server can reach Logto's issuer URL (for example `https://logto.example.com/oidc`) and trusts its certificate. For certificates issued by an internal CA, see [Keycloak with a certificate from an internal CA](/selfhosted/identity-providers/keycloak#keycloak-with-a-certificate-from-an-internal-ca); the same `docker-compose.override.yml` mount applies.
+
+### Step 1: Get the Redirect URL from NetBird
+
+1. Log in to your NetBird Dashboard
+2. Navigate to **Settings** → **Identity Providers** and click **Add Identity Provider**
+3. Select **Generic OIDC** and copy the **Redirect URL** shown in the dialog (it has the form `https://netbird.example.com/oauth2/callback`). Keep the dialog open, or reopen it later.
+
+### Step 2: Create an Application in Logto
+
+1. In the Logto Console, go to **Applications** → **Create application**
+2. Select **Traditional web** (a confidential, first-party client) and give it the name `NetBird`
+3. Under **Redirect URIs**, paste the Redirect URL from Step 1
+4. *(Optional)* Under **Post sign-out redirect URIs**, add `https://netbird.example.com/oauth2/logout/callback` (replace `netbird.example.com` with your NetBird dashboard domain)
+5. Click **Save**
+6. On the application page, copy the **App ID** and the **App secret**
+
+<Note>
+Prefer **Traditional web** over **Third-party app**. A third-party application always shows a consent screen and only receives scopes that you grant on its **Permissions** tab, which adds steps without benefit for NetBird.
+</Note>
+
+### Step 3: Add Logto in NetBird
+
+Fill in the NetBird dialog:
+
+| Field | Value |
+|-------|-------|
+| Type | Generic OIDC |
+| Name | Logto (or your preferred display name) |
+| Client ID | The **App ID** from Step 2 |
+| Client Secret | The **App secret** from Step 2 |
+| Issuer | `https://logto.example.com/oidc` |
+
+Click **Add Provider**. The issuer is the Logto endpoint **including** the `/oidc` path. You can confirm it with:
+
+```bash
+curl -s https://logto.example.com/oidc/.well-known/openid-configuration | jq .issuer
+```
+
+Use the returned value exactly as printed.
+
+### Step 4: Test the Connection
+
+1. Log out of the NetBird Dashboard
+2. Click the **Logto** button on the login page
+3. Sign in with a Logto user whose **Name** is populated and whose email address is verified
+4. You should be redirected back to NetBird and logged in
+
+### Configuring JWT 'groups' Claim
+
+<Note>
+Logto does not provide a built-in `groups` claim. Its `roles` claim is only returned when the `roles` scope is requested, and NetBird does not request that scope from an external IdP. As a result, JWT group sync **cannot be enabled with Logto without additional customization** that this guide does not cover. Logto's *custom token claims* feature (available for ID tokens depending on your edition and version) may allow you to emit a `groups` claim; check the Logto documentation for your version and verify the resulting ID token before enabling JWT group sync in NetBird.
+</Note>
+
+If you manage to emit a `groups` claim in the ID token:
+
+1. In NetBird, go to **Settings** → **Groups** and enable **JWT group sync**
+2. Set **JWT claim** to `groups`
+3. Optionally configure **JWT allow groups** to restrict access
+
+---
+
+## Standalone Setup (Advanced)
+
+Using Logto as the primary identity provider instead of the NetBird embedded IdP is not covered by a dedicated NetBird guide. For most deployments the [embedded IdP](/selfhosted/identity-providers/local) with Logto added as an external provider (above) is the simpler choice.
+
+## Troubleshooting
+
+### "Connector failed to initialize" or "identity provider issuer is unreachable"
+
+- The NetBird server could not load Logto's OpenID configuration. Check the latest `failed to open connector` line in `docker compose logs netbird-server`.
+- For `x509: certificate signed by unknown authority`, mount your CA file as described in the prerequisites.
+- Verify the issuer includes the `/oidc` path.
+
+### "Invalid redirect URI" error
+
+- The URI registered in the Logto application must match the NetBird Redirect URL exactly, including scheme and path.
+
+### Missing `name` or `email` claim
+
+- Populate the user's **Name** in Logto. A verified email address does not supply the OIDC `name` claim required by NetBird.
+- NetBird requests the `openid`, `profile` and `email` scopes. Make sure the user has an email address and that the sign-in experience collects or provides it.
+
+### Access denied on a third-party application
+
+- If you chose **Third-party app**, grant the `openid`, `profile` and `email` permissions on the application's **Permissions** tab.
+
+---
+
+## Related Resources
+
+- [Logto Documentation](https://docs.logto.io/)
+- [Generic OIDC](/selfhosted/identity-providers/generic-oidc)
+- [Embedded IdP Overview](/selfhosted/identity-providers/local)
