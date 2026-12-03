@@ -14,10 +14,10 @@ This guide shows how to publish the API with the [NetBird Reverse Proxy](/manage
 ```
 Caller's system ──► NetBird proxy ──► NetBird tunnel ──► llm-server
   (no NetBird,        (HTTPS URL,                          (peer, API on
-   X-Proxy-Token)      checks the token)                    port 8080)
+   X-Access-Token)     checks the token)                    port 8080)
 ```
 
-After following this guide, the third party can call `https://llm-api.<base-domain>` with the header `X-Proxy-Token`. A request with a missing or wrong token gets `401` from the proxy and never reaches your API. The API host connects out to NetBird and accepts no inbound connections from the internet.
+After following this guide, the third party can call `https://llm-api.<base-domain>` with the header `X-Access-Token`. A request with a missing or wrong token gets `401` from the proxy and never reaches your API. The API host connects out to NetBird and accepts no inbound connections from the internet.
 
 ## Two Ways to Reach the API
 
@@ -48,7 +48,7 @@ The steps use these values. Replace them with your own.
 | API host, running the NetBird client | `llm-server` |
 | API on that host | plain HTTP on port `8080` |
 | Service subdomain | `llm-api` |
-| Token header | `X-Proxy-Token` |
+| Token header | `X-Access-Token` |
 | Third party's egress IP range | `203.0.113.0/24` |
 
 ## Prerequisites
@@ -60,7 +60,7 @@ The steps use these values. Replace them with your own.
 
 ## Step 1: Generate a Token
 
-You create the token, a long random secret, and give it to the third party. The third party sends it in the `X-Proxy-Token` header, and the proxy forwards only requests with this exact value.
+You create the token, a long random secret, and give it to the third party. The third party sends it in the `X-Access-Token` header, and the proxy forwards only requests with this exact value.
 
 Generate the token on your own machine:
 
@@ -85,10 +85,10 @@ Use the generated value as it is, not a word or a short code.
 1. Switch to the **Authentication** tab.
 2. Next to **HTTP Headers**, click **Add**.
 3. The type list shows **Basic Auth**. Change it to **Custom Header**.
-4. In **Name**, enter `X-Proxy-Token`. In **Value**, paste the token from Step 1.
+4. In **Name**, enter `X-Access-Token`. In **Value**, paste the token from Step 1.
 5. Click **Add Headers**. **HTTP Headers** now shows **Enabled**.
 
-If the third party's software has only an API key setting and cannot add custom headers, choose **Bearer Token** instead of **Custom Header** in action 3 and paste the token. The third party then enters the token as their API key, and their software sends it as `Authorization: Bearer <token>`. The proxy checks that header and removes it before forwarding, as it does with `X-Proxy-Token`. The rest of this guide uses `X-Proxy-Token`. If you chose **Bearer Token**, use these headers in this guide's `curl` commands instead: `-H "Authorization: Bearer wrong"` for the wrong-token check in Step 5, and `-H "Authorization: Bearer $TOKEN"` wherever a command sends the token.
+If the third party's software has only an API key setting and cannot add custom headers, choose **Bearer Token** instead of **Custom Header** in action 3 and paste the token. The third party then enters the token as their API key, and their software sends it as `Authorization: Bearer <token>`. The proxy checks that header and removes it before forwarding, as it does with `X-Access-Token`. The rest of this guide uses `X-Access-Token`. If you chose **Bearer Token**, use these headers in this guide's `curl` commands instead: `-H "Authorization: Bearer wrong"` for the wrong-token check in Step 5, and `-H "Authorization: Bearer $TOKEN"` wherever a command sends the token.
 
 Do not add SSO, Password or PIN Code. A request that passes any enabled method gets in, so each extra method is another way past the token.
 
@@ -132,7 +132,7 @@ The status is `401`.
 A request with a wrong token must be refused:
 
 ```bash
-curl -i -H "X-Proxy-Token: wrong" "$API_URL/v1/models"
+curl -i -H "X-Access-Token: wrong" "$API_URL/v1/models"
 ```
 
 The status is `401`.
@@ -140,7 +140,7 @@ The status is `401`.
 A request with the right token must reach your API:
 
 ```bash
-curl -i -H "X-Proxy-Token: $TOKEN" "$API_URL/v1/models"
+curl -i -H "X-Access-Token: $TOKEN" "$API_URL/v1/models"
 ```
 
 The answer is your API's own response. `/v1/models` is an example path: use any path your API serves.
@@ -152,7 +152,7 @@ If either of the first two requests returns your API's response instead of `401`
 Send the third party the URL and the token over a channel you trust for secrets. They add one header to every request:
 
 ```bash
-curl -H "X-Proxy-Token: $TOKEN" \
+curl -H "X-Access-Token: $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"model":"my-model","messages":[{"role":"user","content":"Hello"}]}' \
   "$API_URL/v1/chat/completions"
@@ -163,12 +163,12 @@ Replace `my-model` with a model your API serves. Many LLM servers, for example [
 Tell the third party three things:
 
 - **Send the header on every request.** There is no login and no session. A request without the header gets `401`, even straight after a successful one.
-- **Send the token exactly as given.** The header name is not case-sensitive, but the token must match exactly. With `X-Proxy-Token`, send the token alone, with no prefix such as `Bearer`. With **Bearer Token**, the third party enters only the token and their software adds the prefix.
+- **Send the token exactly as given.** The header name is not case-sensitive, but the token must match exactly. With `X-Access-Token`, send the token alone, with no prefix such as `Bearer`. With **Bearer Token**, the third party enters only the token and their software adds the prefix.
 - **Call the HTTPS URL.** An `http://` request gets only a redirect, so scripts must use `https://`.
 
 ## What the Proxy Does with a Request
 
-- **The token never reaches your API.** The proxy removes `X-Proxy-Token` from the request before it forwards it.
+- **The token never reaches your API.** The proxy removes `X-Access-Token` from the request before it forwards it.
 - **Streaming and slow answers pass through.** The proxy sends each streamed chunk on as it arrives and by default sets no limit on how long an answer may take, so server-sent events and answers that take minutes to start both work.
 - **TLS ends at the proxy.** The proxy terminates HTTPS, reads the request, and forwards it to the API host inside the encrypted NetBird tunnel.
 
@@ -182,7 +182,7 @@ In the service list, click the arrow at the start of the service's row, click **
 ## Changing or Revoking the Token
 
 - **Rotate:** generate a new token as in Step 1, send it to the third party, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one. If you chose **Bearer Token** in Step 3, enter `Bearer <new token>` there instead: the word `Bearer`, a space, then the new token. When you edit an entry, the dashboard saves **Value** exactly as you enter it and does not add the prefix as it did when you created the entry. Click **Save**, then **Save Changes**. Then run the Step 5 checks again: a request with the new token must reach your API, and a request with the old token must get `401`. The new token takes effect at **Save Changes**, and the old one stops working at once, so the third party must switch at the same moment. If the token leaked, do this as soon as possible.
-- **Revoke:** click **Disable** or **Delete** in the service's **⋮** menu. A disabled service gives no HTTP answer: the caller's connection fails. **Enable** in the same menu turns it back on. Removing only the `X-Proxy-Token` entry leaves the service running with no token check.
+- **Revoke:** click **Disable** or **Delete** in the service's **⋮** menu. A disabled service gives no HTTP answer: the caller's connection fails. **Enable** in the same menu turns it back on. Removing only the `X-Access-Token` entry leaves the service running with no token check.
 
 ## More Than One Third Party
 
@@ -195,4 +195,4 @@ Create one service per third party. Each third party then has their own URL, tok
 
 ## Summary
 
-The third party's system sends `X-Proxy-Token` with every request to `https://llm-api.<base-domain>`. The proxy accepts requests only from the allowed IP ranges, if you set any (here `203.0.113.0/24`), checks the token, removes it, and carries the request through the NetBird tunnel to port `8080` on `llm-server`. The API host needs no inbound port open to the internet.
+The third party's system sends `X-Access-Token` with every request to `https://llm-api.<base-domain>`. The proxy accepts requests only from the allowed IP ranges, if you set any (here `203.0.113.0/24`), checks the token, removes it, and carries the request through the NetBird tunnel to port `8080` on `llm-server`. The API host needs no inbound port open to the internet.
