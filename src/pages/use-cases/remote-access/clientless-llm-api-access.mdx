@@ -17,7 +17,7 @@ Caller's system ──► NetBird proxy ──► NetBird tunnel ──► llm-s
    X-Access-Token)     checks the token)                    port 8080)
 ```
 
-After following this guide, the third party can call `https://llm-api.<base-domain>` with the header `X-Access-Token`. A request with a missing or wrong token gets `401` from the proxy and never reaches your API. The API host connects out to NetBird and accepts no inbound connections from the internet.
+After following this guide, the third party can call the paths under `/v1/` at `https://llm-api.<base-domain>` with the header `X-Access-Token`. A request with a missing or wrong token gets `401` from the proxy, and a request to any other path gets `403`. Neither reaches your API. The API host connects out to NetBird and accepts no inbound connections from the internet.
 
 ## Two Ways to Reach the API
 
@@ -47,6 +47,7 @@ The steps use these values. Replace them with your own.
 |---|---|
 | API host, running the NetBird client | `llm-server` |
 | API on that host | plain HTTP on port `8080` |
+| Path prefix the third party may call | `/v1/` |
 | Service subdomain | `llm-api` |
 | Token header | `X-Access-Token` |
 | Third party's egress IP range | `203.0.113.0/24` |
@@ -55,7 +56,7 @@ The steps use these values. Replace them with your own.
 
 - A NetBird user with the `Owner` or `Admin` role. `Network Admin` and other roles cannot create or change Reverse Proxy services: see the [permissions matrix](/manage/team/user-roles#permissions-at-a-glance).
 - The NetBird client [installed](/get-started/install) and connected on the API host. The host needs outbound internet access only. If the host cannot run the client, make it a resource in a [Network](/manage/networks) with a routing peer.
-- An API that serves only what the third party may call. The token opens every path on the API: the proxy forwards any path, so the third party could also call management endpoints, for example the ones that download or delete models on an Ollama server. If your API has such endpoints, open only the paths the third party needs, as described in the optional part of Step 2.
+- The path prefix the third party needs, for example `/v1/` on an OpenAI-compatible API. In Step 2 you open only that prefix and block the rest of your API, for example the `/api/` endpoints that download or delete models on an Ollama server.
 - Self-hosted only: a proxy instance connected to your management server. See [Self-hosted proxy setup](/manage/reverse-proxy#self-hosted-proxy-setup).
 - Optional: the fixed public IP ranges the third party's systems call from. Ask the third party for them. In Step 4 you add a rule that allows only those ranges, so a leaked token does not work from any other address. If the third party has no fixed ranges, for example callers in many locations, you skip that rule and the token is the only gate.
 
@@ -79,18 +80,16 @@ Use the generated value as it is, not a word or a short code.
 2. On the **Service** tab, enter the subdomain `llm-api` and select a base domain. The subdomain and base domain together form the URL you give the third party.
 3. Leave **Service Type** on **HTTPS Service**.
 4. Click **Add Target**. In the **Add Target** dialog, click the selector at the top, open the **Peers** tab and select `llm-server`. If the API host is a network resource, select it on the **Resources** tab.
-5. Leave the protocol on `http://`, set **Port** to `8080`, and click **Add Target** at the bottom of the dialog. To open only part of your API, read the optional part below before you click.
+5. Leave the protocol on `http://` and set **Port** to `8080`.
+6. In **Location**, enter the path prefix the third party may call, here `/v1/`. Start and end it with a slash, for example `/api/v2/` for another API. **Location** matches by prefix, so `/v1` would also match `/v1beta`.
+7. Turn on **Preserve Full Path**, which appears once **Location** is filled in, and click **Add Target** at the bottom of the dialog. With it off, the proxy removes `/v1/` before forwarding: `/v1/models` reaches your API as `/models`, and `/v1/api/delete` as `/api/delete`.
+8. Block every other path. Click **Add Target** again and select the same peer and port. Set **Location** to `/`, expand **Optional Settings**, set **Access** to **Block access**, and click **Add Target**. When both **Location** values match a path, the longer one applies, so paths under `/v1/` still go to the first target.
 
-### Optional: Open Only Part of Your API
+The service now has two targets. A request to a path under `/v1/` reaches your API if it carries the token. Every other path gets `403` from the proxy, with or without the token, and never reaches your API.
 
-Do this if your API has endpoints the third party must not call. Instead of one target, the service gets two: one for the paths you open and one that blocks everything else. The example opens `/v1/`, the prefix under which an OpenAI-style API serves `/v1/chat/completions` and `/v1/models`. Use your API's own prefix in its place, with a slash at both ends, for example `/api/v2/`.
+Do not skip the second target. Without it, the proxy answers `404` for a path outside `/v1/`, but it forwards a path such as `/v1/../api/delete` to your API as it is, and your API may treat it as `/api/delete`. With the second target in place, the proxy refuses paths that contain `..` with `400`.
 
-1. In action 5, before you click **Add Target**, enter `/v1/` in **Location**. Keep the trailing slash: `/v1` would also match `/v1beta`.
-2. Turn on **Preserve Full Path**, which appears once **Location** is filled in. It must be on. With it off, the proxy removes `/v1/` before forwarding: your API receives `/chat/completions`, a path it does not serve, and a request to `/v1/api/delete` reaches `/api/delete` on your API.
-3. Click **Add Target**.
-4. Add the second target: repeat actions 4 and 5 for the same peer and port, with **Location** set to `/`. Before you click **Add Target**, expand **Optional Settings** and set **Access** to **Block access**.
-
-When both **Location** values match a path, the longer one applies, so requests to paths under `/v1/` reach your API if they carry the token. Every other path gets `403` from the proxy, with or without the token, and never reaches your API. For how paths are matched, see [path-based routing](/manage/reverse-proxy#path-based-routing).
+To open a second prefix, add another target like the first one: the same peer and port, the second prefix in **Location**, and **Preserve Full Path** on. To open your whole API, leave **Location** empty in action 6 and skip actions 7 and 8. The token then opens every path your API serves, and the third request in Step 5 and the bullet about `/v1/` in Step 6 do not apply.
 
 ## Step 3: Require the Token
 
@@ -124,7 +123,7 @@ If the third party has no fixed IP ranges, add no rule: go straight to **Advance
 
 The new service shows **Issuing certificate...** and then **Setting up service...** in the service list, each for a few seconds. Wait until both messages are gone before you send a request.
 
-Run two checks before you hand anything over. If you added rules in Step 4 and your own address is not in them, both return `403`. To test from your own address, click the **⋮** menu at the end of the service's row, click **Edit**, add an **Allow Only** rule of type **CIDR Block** for your address (for example `198.51.100.7/32`) on the **Access Control** tab, and click **Save Changes**. Remove that rule the same way after this step.
+Check the service before you hand anything over. If you added rules in Step 4 and your own address is not in them, every request returns `403`. To test from your own address, click the **⋮** menu at the end of the service's row, click **Edit**, add an **Allow Only** rule of type **CIDR Block** for your address (for example `198.51.100.7/32`) on the **Access Control** tab, and click **Save Changes**. Remove that rule the same way after this step.
 
 Set the URL and the token in your shell. Replace `<base-domain>` with your base domain, angle brackets included, and keep the quotes. The `read` command shows nothing while it waits: paste the token from Step 1 and press Enter. Entering the token this way keeps it out of your shell history:
 
@@ -133,14 +132,15 @@ export API_URL="https://llm-api.<base-domain>"
 read -rs TOKEN
 ```
 
-A request with no token must get `401`, and a request with the token must return your API's normal answer:
+Run three requests. The first, with no token, must get `401`. The second, with the token, must return your API's normal answer. The third, to a path outside `/v1/`, must get `403`:
 
 ```bash
 curl -i "$API_URL/v1/models"
 curl -i -H "X-Access-Token: $TOKEN" "$API_URL/v1/models"
+curl -i -H "X-Access-Token: $TOKEN" "$API_URL/"
 ```
 
-`/v1/models` is an example path: use any path your API serves. If you opened only part of your API, pick a path under that prefix, or both checks get `403`. If the second request also gets `401`, look at the response body. The body `Unauthorized` comes from the proxy: the token you entered does not match the one saved in Step 3. Any other `401` comes from your API: an API that checks a key of its own needs that key in the target's **Custom Headers** (see Optional Settings on the Target). If the first request returns your API's response instead of `401`, **HTTP Headers** is not enabled. Click **Edit** in the service's **⋮** menu, redo Step 3, and click **Save Changes**. Then run both checks again before you share the URL.
+`/v1/models` is an example path: use a path your API serves under your prefix. If the second request also gets `401`, look at the response body. The body `Unauthorized` comes from the proxy: the token you entered does not match the one saved in Step 3. Any other `401` comes from your API: an API that checks a key of its own needs that key in the target's **Custom Headers** (see Optional Settings on the Target). If the first request returns your API's response instead of `401`, **HTTP Headers** is not enabled. Click **Edit** in the service's **⋮** menu, redo Step 3, and click **Save Changes**. If the third request returns anything other than `403`, the target on `/` is missing or not set to **Block access**: add it as in Step 2, action 8. On a self-hosted proxy older than v0.81.0, **Block access** has no effect, so upgrade the proxy. Then run all three requests again before you share the URL.
 
 ## Step 6: Hand Over the URL and Token
 
@@ -155,10 +155,11 @@ curl -H "X-Access-Token: $TOKEN" \
 
 Replace `my-model` with a model your API serves. Many LLM servers, for example [Ollama](https://ollama.com), accept requests in this OpenAI format.
 
-Tell the third party three things:
+Tell the third party four things:
 
 - **Send the header on every request.** There is no login and no session. A request without the header gets `401`, even straight after a successful one.
 - **Send the token exactly as given.** The header name is not case-sensitive, but the token must match exactly. With `X-Access-Token`, send the token alone, with no prefix such as `Bearer`. With **Bearer Token**, the third party enters only the token and their software adds the prefix.
+- **Call only paths under `/v1/`.** Any other path gets `403`.
 - **Call the HTTPS URL.** An `http://` request gets only a redirect, so scripts must use `https://`.
 
 ## What the Proxy Does with a Request
@@ -176,7 +177,7 @@ In the service list, click the arrow at the start of the service's row, click **
 
 ## Changing or Revoking the Token
 
-- **Rotate:** generate a new token as in Step 1, send it to the third party, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one. If you chose **Bearer Token** in Step 3, enter `Bearer <new token>` there instead: the word `Bearer`, a space, then the new token. When you edit an entry, the dashboard saves **Value** exactly as you enter it and does not add the prefix as it did when you created the entry. Click **Save**, then **Save Changes**. The proxy applies the new token within moments of **Save Changes** and from then on refuses the old one, so the third party must switch at that time. Then run the Step 5 checks again: a request with the new token must reach your API, and a request with the old token must get `401` with the body `Unauthorized`. Do not treat the old token as revoked until that check returns `401`. If the token leaked, do this as soon as possible.
+- **Rotate:** generate a new token as in Step 1, send it to the third party, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one. If you chose **Bearer Token** in Step 3, enter `Bearer <new token>` there instead: the word `Bearer`, a space, then the new token. When you edit an entry, the dashboard saves **Value** exactly as you enter it and does not add the prefix as it did when you created the entry. Click **Save**, then **Save Changes**. After **Save Changes**, the proxy checks for the new token and refuses the old one, so the third party must switch at that time. Then run the Step 5 checks again: a request with the new token must reach your API, and a request with the old token must get `401` with the body `Unauthorized`. Do not treat the old token as revoked until that check returns `401`. If the token leaked, do this as soon as possible.
 - **Revoke:** click **Disable** or **Delete** in the service's **⋮** menu. A disabled service gives no HTTP answer: the caller's connection fails. **Enable** in the same menu turns it back on. Removing only the `X-Access-Token` entry leaves the service running with no token check.
 
 ## More Than One Third Party
@@ -190,4 +191,4 @@ Create one service per third party. Each third party then has their own URL, tok
 
 ## Summary
 
-The third party's system sends `X-Access-Token` with every request to `https://llm-api.<base-domain>`. The proxy accepts requests only from the allowed IP ranges, if you set any (here `203.0.113.0/24`), checks the token, removes it, and carries the request through the NetBird tunnel to port `8080` on `llm-server`. The API host needs no inbound port open to the internet.
+The third party's system sends `X-Access-Token` with every request to `https://llm-api.<base-domain>`. The proxy accepts requests only from the allowed IP ranges, if you set any (here `203.0.113.0/24`), refuses every path outside `/v1/`, checks the token, removes it, and carries the request through the NetBird tunnel to port `8080` on `llm-server`. The API host needs no inbound port open to the internet.
