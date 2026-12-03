@@ -55,6 +55,7 @@ The steps use these values. Replace them with your own.
 
 - A NetBird user with the `Owner` or `Admin` role. `Network Admin` and other roles cannot create or change Reverse Proxy services: see the [permissions matrix](/manage/team/user-roles#permissions-at-a-glance).
 - The NetBird client [installed](/get-started/install) and connected on the API host. The host needs outbound internet access only. If the host cannot run the client, make it a resource in a [Network](/manage/networks) with a routing peer.
+- An API that serves only what the third party may call. The token opens every path on the API: the proxy forwards any path, so the third party could also call management endpoints, for example the ones that download or delete models on an Ollama server. If your API has such endpoints, block them before Step 6: see [path-based routing](/manage/reverse-proxy#path-based-routing).
 - Self-hosted only: a proxy instance connected to your management server. See [Self-hosted proxy setup](/manage/reverse-proxy#self-hosted-proxy-setup).
 - Optional: the fixed public IP ranges the third party's systems call from. Ask the third party for them. In Step 4 you add a rule that allows only those ranges, so a leaked token does not work from any other address. If the third party has no fixed ranges, for example callers in many locations, you skip that rule and the token is the only gate.
 
@@ -128,7 +129,7 @@ curl -i "$API_URL/v1/models"
 curl -i -H "X-Access-Token: $TOKEN" "$API_URL/v1/models"
 ```
 
-`/v1/models` is an example path: use any path your API serves. If the second request also gets `401`, your API is refusing it: an API that checks a key of its own needs that key under **Custom Headers** (see Optional Settings on the Target). If the first request returns your API's response instead of `401`, **HTTP Headers** is not enabled. Click **Edit** in the service's **⋮** menu, redo Step 3, and click **Save Changes**. Then run both checks again before you share the URL.
+`/v1/models` is an example path: use any path your API serves. If the second request also gets `401`, look at the response body. The body `Unauthorized` comes from the proxy: the token you entered does not match the one saved in Step 3. Any other `401` comes from your API: an API that checks a key of its own needs that key under **Custom Headers** (see Optional Settings on the Target). If the first request returns your API's response instead of `401`, **HTTP Headers** is not enabled. Click **Edit** in the service's **⋮** menu, redo Step 3, and click **Save Changes**. Then run both checks again before you share the URL.
 
 ## Step 6: Hand Over the URL and Token
 
@@ -164,7 +165,7 @@ In the service list, click the arrow at the start of the service's row, click **
 
 ## Changing or Revoking the Token
 
-- **Rotate:** generate a new token as in Step 1, send it to the third party, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one. If you chose **Bearer Token** in Step 3, enter `Bearer <new token>` there instead: the word `Bearer`, a space, then the new token. When you edit an entry, the dashboard saves **Value** exactly as you enter it and does not add the prefix as it did when you created the entry. Click **Save**, then **Save Changes**. The proxy applies the new token within moments of **Save Changes** and from then on refuses the old one, so the third party must switch at that time. Then run the Step 5 checks again: a request with the new token must reach your API, and a request with the old token must get `401`. Do not treat the old token as revoked until that check returns `401`. If the token leaked, do this as soon as possible.
+- **Rotate:** generate a new token as in Step 1, send it to the third party, and agree a switch time. At that time, click **Edit** in the service's **⋮** menu. On the **Authentication** tab, click **Edit** next to **HTTP Headers**, paste the new token into **Value** over the hidden one. If you chose **Bearer Token** in Step 3, enter `Bearer <new token>` there instead: the word `Bearer`, a space, then the new token. When you edit an entry, the dashboard saves **Value** exactly as you enter it and does not add the prefix as it did when you created the entry. Click **Save**, then **Save Changes**. The proxy applies the new token within moments of **Save Changes** and from then on refuses the old one, so the third party must switch at that time. Then run the Step 5 checks again: a request with the new token must reach your API, and a request with the old token must get `401` with the body `Unauthorized`. Do not treat the old token as revoked until that check returns `401`. If the token leaked, do this as soon as possible.
 - **Revoke:** click **Disable** or **Delete** in the service's **⋮** menu. A disabled service gives no HTTP answer: the caller's connection fails. **Enable** in the same menu turns it back on. Removing only the `X-Access-Token` entry leaves the service running with no token check.
 
 ## More Than One Third Party
@@ -174,7 +175,6 @@ Create one service per third party. Each third party then has their own URL, tok
 ## Security Boundaries
 
 - **The token is the caller's whole identity.** Anyone who holds it, and calls from an allowed address, is let through. Treat it like a password and rotate it when anyone who knew it, on either side, leaves.
-- **The token opens every path your API serves.** The proxy forwards any path to the target, so the third party can also call management endpoints, for example the ones that download or delete models on an Ollama server. Publish an API that serves only what the third party may call, or see [path-based routing](/manage/reverse-proxy#path-based-routing) for how to block paths.
 - **Publishing a service is itself an access grant.** Your access control policies do not govern traffic from the proxy to `llm-server`: a published service is reachable even if no policy allows it. Review the service list on the Reverse Proxy page as part of any access audit.
 
 ## Summary
