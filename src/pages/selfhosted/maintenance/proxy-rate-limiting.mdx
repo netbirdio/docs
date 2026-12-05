@@ -1,0 +1,119 @@
+import {Note, Warning} from "@/components/mdx"
+
+export const description = 'Limit credential guessing and instance-wide scanning on self-hosted NetBird Proxy deployments.'
+
+# Proxy Rate Limiting
+
+NetBird Proxy has two independent rate limiters:
+
+- **Credential limits** protect a single service from PIN, password and header credential guessing. They are always on and can be tuned.
+- **Source rate limiting** limits what one client source can do across every service on a proxy instance, to stop scanners that sweep hostnames, probe services, or flood connections. It is off by default.
+
+Both are configured on the proxy with command-line flags or the equivalent environment variables, and apply to every service the proxy instance serves. A source is a client IP address, with IPv6 addresses grouped by their `/64` prefix.
+
+The proxy must receive the original client IP for either limiter to tell clients apart. Docker deployments behind Traefik should use the PROXY protocol configuration in the [migration guide](/selfhosted/migration/enable-reverse-proxy#preserve-client-ip-addresses-through-traefik). Otherwise, every client appears to come from Traefik and they all share one budget.
+
+## Credential limits
+
+Each service gets a budget of credential checks, shared by all sources, and each source has a failure limit on that service:
+
+| Check | Budget per service | Failure rule per source |
+| --- | --- | --- |
+| PIN and password | 5 checks, refilled one every 6 seconds | 5 rejected credentials in 5 minutes block the source for 15 minutes |
+| Header credentials | 10 checks, refilled one per second | Same rule, counted separately |
+
+A header value that has already been accepted is cached and does not use the budget, so clients that present a working credential are never throttled. Only new values are checked against the budget before the proxy verifies them.
+
+Throttled requests receive HTTP `429 Too Many Requests` with a `Retry-After` header. The login page shows the delay. Existing sessions and other authentication methods are not affected.
+
+| Variable | Flag | Description | Default |
+| --- | --- | --- | --- |
+| `NB_PROXY_AUTH_FAILURE_LIMIT` | `--auth-failure-limit` | Rejected credentials one source may submit to a service within the failure window before it is blocked. | `5` |
+| `NB_PROXY_AUTH_FAILURE_WINDOW` | `--auth-failure-window` | Rolling window for counting rejected credentials. | `5m` |
+| `NB_PROXY_AUTH_BLOCK_DURATION` | `--auth-block-duration` | How long a blocked source is refused by that service. | `15m` |
+| `NB_PROXY_AUTH_FORM_CHECK_INTERVAL` | `--auth-form-check-interval` | Interval at which a service's PIN and password budget gains one check. | `6s` |
+| `NB_PROXY_AUTH_FORM_CHECK_BURST` | `--auth-form-check-burst` | Size of a service's PIN and password budget. | `5` |
+| `NB_PROXY_AUTH_HEADER_CHECK_INTERVAL` | `--auth-header-check-interval` | Interval at which a service's header credential budget gains one check. | `1s` |
+| `NB_PROXY_AUTH_HEADER_CHECK_BURST` | `--auth-header-check-burst` | Size of a service's header credential budget. | `10` |
+
+Unset or `0` keeps the default. A negative value stops the proxy at startup.
+
+## Source rate limiting
+
+When enabled, the proxy tracks each source across all services and listeners:
+
+- **Connections**: a rate of new connections and a cap on concurrent connections, checked before the TLS handshake. This covers the main listener and custom TCP ports. Refused connections are closed.
+- **Requests**: a rate of HTTP requests across all services, and a limit on how many different hostnames a source may request in a window. Refused requests receive `429 Too Many Requests` with `Retry-After`.
+- **Misses**: requests that look like probing count against the source. Reaching the miss limit blocks the source from every service on the instance for the block duration. Misses are:
+  - requests for hostnames the proxy does not serve
+  - requests refused by IP, country or CrowdSec restrictions
+  - requests with paths the proxy refuses to route
+  - rejected PIN, password or header credentials
+  - credential checks throttled by the credential limits
+
+  Opening a login page without submitting a credential is not a miss.
+
+Traffic that arrives over the NetBird overlay, and addresses listed in `NB_PROXY_TRUSTED_PROXIES`, are exempt.
+
+### Modes
+
+| Mode | Behavior |
+| --- | --- |
+| `off` | Default. Nothing is tracked. |
+| `observe` | Sources are tracked and would-be refusals are counted in [metrics](#metrics) and marked in the access log, but nothing is refused. |
+| `enforce` | Refusals apply. |
+
+<Note>
+Start with `observe` and watch the metrics for a few days before switching to `enforce`. Clients behind one NAT address share a source, so busy offices or carrier-grade NAT may need higher limits.
+</Note>
+
+### Enable it
+
+Add the mode to `proxy.env` (or the proxy service's environment) and restart the proxy:
+
+```bash
+NB_PROXY_RATELIMIT_MODE=observe
+```
+
+Switch to `enforce` once the limits fit your traffic.
+
+### Configuration
+
+`0` disables an individual check.
+
+| Variable | Flag | Description | Default |
+| --- | --- | --- | --- |
+| `NB_PROXY_RATELIMIT_MODE` | `--ratelimit-mode` | `off`, `observe` or `enforce`. | `off` |
+| `NB_PROXY_RATELIMIT_CONN_RATE` | `--ratelimit-conn-rate` | New connections per second one source may open. | `20` |
+| `NB_PROXY_RATELIMIT_CONN_BURST` | `--ratelimit-conn-burst` | New connections one source may open at once. | `40` |
+| `NB_PROXY_RATELIMIT_MAX_CONNS` | `--ratelimit-max-conns` | Concurrent connections one source may hold. | `256` |
+| `NB_PROXY_RATELIMIT_REQUEST_RATE` | `--ratelimit-request-rate` | HTTP requests per second one source may send across all services. | `50` |
+| `NB_PROXY_RATELIMIT_REQUEST_BURST` | `--ratelimit-request-burst` | HTTP requests one source may send at once. | `100` |
+| `NB_PROXY_RATELIMIT_MISS_LIMIT` | `--ratelimit-miss-limit` | Misses within the miss window that block a source. | `30` |
+| `NB_PROXY_RATELIMIT_MISS_WINDOW` | `--ratelimit-miss-window` | Rolling window for counting misses and distinct hostnames. | `1m` |
+| `NB_PROXY_RATELIMIT_BLOCK_DURATION` | `--ratelimit-block-duration` | How long a blocked source is refused on every service. | `10m` |
+| `NB_PROXY_RATELIMIT_MAX_HOSTS` | `--ratelimit-max-hosts` | Distinct hostnames one source may request within the miss window. | `20` |
+| `NB_PROXY_RATELIMIT_MAX_SOURCES` | `--ratelimit-max-sources` | Maximum sources tracked at once. | `65536` |
+
+<Warning>
+If the proxy sits behind a layer 4 load balancer without PROXY protocol, the connection checks see the load balancer's address. Enable `NB_PROXY_PROXY_PROTOCOL`, or list the load balancer in `NB_PROXY_TRUSTED_PROXIES` to exempt it.
+</Warning>
+
+## Access log
+
+Requests refused by source rate limiting appear in the reverse proxy access log with a `rate_limit` field naming the reason (for example `request_rate`, `host_sweep` or `blocked`). In `observe` mode the field is set on requests that would have been refused, together with `rate_limit_mode=observe`.
+
+## Metrics
+
+| Metric | Type | Labels | Description |
+| --- | --- | --- | --- |
+| `proxy_ratelimit_decisions_total` | Counter | `layer`, `reason`, `mode` | Connections and requests refused, or that would be refused in `observe` mode. |
+| `proxy_ratelimit_blocks_total` | Counter | `cause`, `mode` | Sources blocked, by the miss that triggered the block. |
+
+See [Proxy metrics](/selfhosted/observability/proxy) for how to scrape them.
+
+## Limitations
+
+- State is held in memory per proxy process, resets on restart, and is not shared between replicas. In a [multi-instance cluster](/selfhosted/maintenance/scaling/multiple-proxy-instances), each instance limits independently.
+- The source table is bounded by `NB_PROXY_RATELIMIT_MAX_SOURCES`. When it is full, idle sources are evicted first. Blocked sources and sources holding connections are never evicted, and if nothing can be evicted, new sources are refused.
+- Source rate limiting does not apply to UDP services.
