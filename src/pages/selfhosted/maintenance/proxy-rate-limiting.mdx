@@ -69,13 +69,19 @@ Start with `observe` and watch the metrics for a few days before switching to `e
 
 ### Enable it
 
-Add the mode to `proxy.env` (or the proxy service's environment) and restart the proxy:
+Add the mode to `proxy.env` (or the proxy service's environment):
 
 ```bash
 NB_PROXY_RATELIMIT_MODE=observe
 ```
 
-Switch to `enforce` once the limits fit your traffic.
+Recreate the proxy so it reads the new environment. With Docker Compose, `docker compose restart` keeps the old environment, so use:
+
+```bash
+docker compose up -d proxy
+```
+
+Switch to `enforce` the same way once the limits fit your traffic.
 
 ### Configuration
 
@@ -108,12 +114,12 @@ Requests refused by source rate limiting appear in the reverse proxy access log 
 | Metric | Type | Labels | Description |
 | --- | --- | --- | --- |
 | `proxy_ratelimit_decisions_total` | Counter | `layer`, `reason`, `mode` | Connections and requests refused, or that would be refused in `observe` mode. |
-| `proxy_ratelimit_blocks_total` | Counter | `cause`, `mode` | Sources blocked, by the miss that triggered the block. |
+| `proxy_ratelimit_blocks_total` | Counter | `cause`, `mode` | Sources blocked, or that would be blocked in `observe` mode, by the miss that triggered the block. |
 
 See [Proxy metrics](/selfhosted/observability/proxy) for how to scrape them.
 
 ## Limitations
 
 - State is held in memory per proxy process, resets on restart, and is not shared between replicas. In a [multi-instance cluster](/selfhosted/maintenance/scaling/multiple-proxy-instances), each instance limits independently.
-- The source table is bounded by `NB_PROXY_RATELIMIT_MAX_SOURCES`. When it is full, idle sources are evicted first. Blocked sources and sources holding connections are never evicted, and if nothing can be evicted, new sources are refused.
+- The source table is bounded by `NB_PROXY_RATELIMIT_MAX_SOURCES`. When it is full, idle sources are evicted first. Blocked sources and sources holding connections are never evicted. If nothing can be evicted, new sources are refused in `enforce` mode, and admitted untracked and counted as `capacity` decisions in `observe` mode.
 - Source rate limiting does not apply to UDP services.
