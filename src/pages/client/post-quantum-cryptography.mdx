@@ -17,9 +17,10 @@ key exchange built into the client.
 ## ML-KEM
 
 <Warning>
-    ML-KEM support is experimental. It is off by default and is configured only through environment variables,
-    which may change before the feature is generally available. It is available on Linux, macOS, Windows and
-    FreeBSD, and in Docker. It is not available on Android, iOS or tvOS, which cannot set these variables.
+    ML-KEM support is experimental and off by default. Its settings may change before the feature is generally
+    available. On Linux, macOS, Windows, FreeBSD and Docker it is turned on with `netbird up` flags, environment
+    variables, MDM or the account setting in NetBird Management. On Android and iOS only MDM and the account setting
+    apply, once the app ships a client version with ML-KEM.
 </Warning>
 
 ### How it works
@@ -49,15 +50,15 @@ up with a single key.
 
 ### What the pre-shared key is and how it is derived
 
-The pre-shared key comes from a standalone module in the client. The module knows nothing about how its output
+The pre-shared key comes from a standalone library in the client. The library knows nothing about how its output
 is used: it runs the X25519 + ML-KEM-1024 exchange with the other peer and returns a 32-byte secret that is
 post-quantum safe on its own.
 
 WireGuard is the consumer of that secret. On every handshake it runs its own Noise key exchange, which is also
 based on X25519, and mixes the pre-shared key into the session keys. The pre-shared key does not depend on that
-step: it is already post-quantum safe before WireGuard uses it, and stays so whatever WireGuard does with it.
+step: it is already post-quantum safe before WireGuard uses it.
 
-Combining X25519 with ML-KEM inside the module keeps the secret safe unless both are broken. ML-KEM resists
+Combining X25519 with ML-KEM inside the library keeps the secret safe unless both are broken. ML-KEM resists
 quantum computers but is recent, while X25519 has decades of scrutiny behind it but falls to a quantum computer.
 
 <Warning>
@@ -71,20 +72,48 @@ quantum computers but is recent, while X25519 has decades of scrutiny behind it 
     policies do not need to allow it. If the port is taken, the client picks another one and tells its peers.
 </Note>
 
-### Strict and permissive mode
+### Modes
 
 | Mode | Peer that runs ML-KEM | Peer that does not |
 |---|---|---|
-| Permissive (default) | Normally the tunnel comes up on the post-quantum key. If the exchange has not completed (it failed or timed out), the tunnel comes up without it and switches when a later exchange completes. | Classic WireGuard connection, without a post-quantum key (uses `--preshared-key` if set). |
+| Off (default) | Classic WireGuard connection, without a post-quantum key. | Classic WireGuard connection. |
+| Permissive | Normally the tunnel comes up on the post-quantum key. If the exchange has not completed (it failed or timed out), the tunnel comes up without it and switches when a later exchange completes. | Classic WireGuard connection, without a post-quantum key (uses `--preshared-key` if set). |
 | Strict | No traffic flows until the post-quantum key is in place. | No traffic flows. |
 
-Peers that do not run ML-KEM include older clients, mobile clients and clients with the feature off. They keep
-working with each other and with permissive peers. Turn on strict mode only once every peer it must reach runs
-ML-KEM.
+Peers that do not run ML-KEM include older clients and clients in off mode. They keep working with each other and
+with permissive peers. Turn on strict mode only once every peer it must reach runs ML-KEM.
+
+### How the mode is chosen
+
+The client takes the enable and strict settings one by one from the first source that sets them:
+
+1. An [MDM policy](/client/mdm-integration): `mlkemEnabled` and `mlkemStrict`. An unreadable `mlkemStrict` is
+   treated as `true`; an unreadable `mlkemEnabled` is ignored.
+2. The daemon environment: `NB_ENABLE_PQ_MLKEM` and `NB_PQ_MLKEM_STRICT`.
+3. The profile, saved by `netbird up --enable-pq-mlkem` and `--pq-mlkem-strict`.
+
+Strict applies only while ML-KEM is enabled. NetBird Management can then raise the result: the account setting
+`pq_mlkem_mode` (`off`, `permissive` or `strict`) is a minimum, and each peer runs the stricter of its own mode and
+that minimum. Management can turn ML-KEM on or make it strict, but never turns it off or loosens it on a peer, and
+embedded proxy peers run at most permissive. When the minimum changes, the client restarts its connection to apply
+it.
 
 ### Enable ML-KEM
 
-Set the environment variables on the **daemon**, not on the CLI. See
+With `netbird up`, the setting is saved in the profile. A connected client ignores the flags, so disconnect
+first:
+
+```shell
+netbird down
+
+# Permissive mode
+netbird up --enable-pq-mlkem
+
+# Strict mode
+netbird up --enable-pq-mlkem --pq-mlkem-strict
+```
+
+Or set the environment variables on the **daemon**, not on the CLI, which overrides the saved setting. See
 [setting environment variables](/client/environment-variables#setting-environment-variables).
 
 ```shell
@@ -108,7 +137,7 @@ docker run -d --cap-add=NET_ADMIN --device /dev/net/tun \
 | Variable | Description |
 |---|---|
 | `NB_ENABLE_PQ_MLKEM` | `true` enables the ML-KEM exchange. Default `false`. |
-| `NB_PQ_MLKEM_STRICT` | `true` selects strict mode. Default `false` (permissive). Ignored unless `NB_ENABLE_PQ_MLKEM` is `true`. |
+| `NB_PQ_MLKEM_STRICT` | `true` selects strict mode. Default `false` (permissive). Applies only while ML-KEM is enabled. |
 | `NB_PQ_MLKEM_LOG_LEVEL` | Log level of the exchange: `trace`, `debug`, `info`, `warn`, `error`. Default `info`. ML-KEM logs still pass through the client log level, so `debug` and `trace` only appear when the client log level is at least as verbose. |
 
 <Note>
@@ -130,14 +159,21 @@ Quantum resistance mechanism: ML-KEM strict
 When a peer is not protected, the line says why, for example
 `false (ML-KEM: not converged yet, or peer does not run the exchange)`.
 
-The mechanism line reflects the configuration. If the client cannot open its ML-KEM port, permissive mode carries
-on without ML-KEM, and strict mode stops the client from starting.
+The mechanism line shows the mode the client runs, including the minimum set by Management. If the client cannot
+open its ML-KEM port, permissive mode carries on without ML-KEM, and strict mode stops the client from starting.
 
-To turn ML-KEM off again:
+To turn ML-KEM off again, undo it in the source that turned it on, for example:
 
 ```shell
+# Saved with netbird up
+netbird down
+netbird up --enable-pq-mlkem=false
+
+# Set in the daemon environment
 sudo netbird service reconfigure --service-env NB_ENABLE_PQ_MLKEM=false
 ```
+
+A peer stays on ML-KEM while an MDM policy or the Management account setting requires it.
 
 ## Rosenpass (deprecated)
 
