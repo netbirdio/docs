@@ -21,7 +21,7 @@ Before diving deep, run through this quick checklist:
 netbird status -d
 
 # 2. Is the peer receiving the correct nameservers for match domains?
-netbird status | grep -A 5 Nameserver
+netbird status -d | grep -A 5 Nameservers
 
 # 3. Check what DNS servers are currently active on the system
 # Linux:
@@ -202,7 +202,7 @@ If public domains resolution fails, check if you can resolve against a public re
     {"ip": "1.1.1.1", "ns_type": "udp", "port": 53},
     {"ip": "8.8.8.8", "ns_type": "udp", "port": 53}
   ],
-  "groups": ["All Peers"]
+  "groups": ["<ALL_GROUP_ID>"]
 }
 ```
 
@@ -237,7 +237,7 @@ The peer's group has DNS management disabled.
 
 **Check**:
 1. Go to **Networking → DNS → DNS Settings**
-2. Look for peer's group in `disabled_management_groups`
+2. Look for peer's group in **Disable DNS management for these groups** (`disabled_management_groups` in the API)
 
 **Fix**: Remove from disabled list or expected behavior.
 
@@ -298,7 +298,7 @@ netbird status
 **Fix**:
 - Check physical network connection
 - Verify firewall rules
-- Review NetBird logs: `netbird up --log-level debug`
+- Review NetBird logs (enable debug logging with `netbird debug log level debug`, then check the client log)
 
 #### Solution C: DNS Cache Issues
 
@@ -307,7 +307,7 @@ netbird status
 **Linux**:
 ```bash
 # systemd-resolved
-sudo systemd-resolve --flush-caches
+sudo resolvectl flush-caches
 
 # nscd
 sudo systemctl restart nscd
@@ -458,7 +458,8 @@ netbird down
 # Check DNS
 cat /etc/resolv.conf
 
-# If still shows 100.x.255.254, NetBird didn't restore original DNS
+# If it still shows NetBird's resolver (the peer's NetBird IP on Linux, or 100.x.255.254 on macOS/userspace mode), NetBird didn't restore original DNS
+# When systemd-resolved manages DNS, run resolvectl status instead and check that no NetBird DNS server is left (in stub mode this file shows 127.0.0.53 either way)
 ```
 
 **Solutions**:
@@ -536,7 +537,7 @@ config domain
 
 **Diagnosis**:
 
-A domain resource only resolves `A`/`AAAA` records. Active Directory also depends on the `SRV` / DC-locator records that *find a domain controller* — which the routing peer does not serve. So a client can resolve a host by name but can't locate a DC, and logon and DFS referrals fail even though plain name-to-IP resolution works.
+Active Directory depends on `SRV` / DC-locator records under `_msdcs` that *find a domain controller*. Although the routing peer can answer `SRV` queries too, it only receives queries for names under a resource domain, so DC-locator names are not sent to it unless a resource covers them. So a client can resolve a host by name but can't locate a DC, and logon and DFS referrals fail even though plain name-to-IP resolution works.
 
 **Solutions**:
 
@@ -681,7 +682,7 @@ To confirm nameservers are properly registered on Windows using PowerShell:
 
 ```shell
 PS C:\Users\kdn> Get-DnsClientNrptRule
-Name                             : NetBird-Match
+Name                             : NetBird-Match-0
 Version                          : 2
 Namespace                        : {.netbird.cloud, .83.100.in-addr.arpa}
 ...
@@ -776,15 +777,15 @@ For `systemd-resolved`, check the configuration with `resolvectl status`.
 
 For other configuration backends, look for these entries in `/etc/resolv.conf`:
 
-- `127.0.0.1` - default address for NetBird DNS proxy listener
-- `127.0.0.153` - fallback address for NetBird DNS proxy listener
+- The peer's NetBird IP - default address for the NetBird DNS proxy listener
+- `127.0.0.1` or `127.0.0.153` - fallback addresses if port 53 is unavailable on the NetBird IP (if port 53 is taken on all of them, the listener falls back to port 5053, then a random port)
 - Value of `$NB_DNS_RESOLVER_ADDRESS` - custom override for the NetBird DNS proxy listener
 
 To find the address the NetBird client is listening on:
 
 ```shell
-sudo ss -nlptu 'sport = 53' | grep netbird
-sudo netstat -ltnup | grep ':53' | grep netbird
+sudo ss -nlptu | grep netbird
+sudo netstat -ltnup | grep netbird
 ```
 
 ### Internal nameservers
