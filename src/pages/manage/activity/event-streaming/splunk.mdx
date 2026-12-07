@@ -1,65 +1,36 @@
 # Stream Activity Events to Splunk
 
-Splunk's HTTP Event Collector (HEC) does not accept the default body that NetBird's [Generic HTTP](/manage/activity/event-streaming/generic-http) integration sends: its `/services/collector/event` endpoint answers `no data`. This page gives the settings that make it work.
+Splunk's HTTP Event Collector (HEC) has two endpoints, and only one of them accepts the body that NetBird's [Generic HTTP](/manage/activity/event-streaming/generic-http) integration sends by default. This page sets up that one, `/services/collector/raw`, and explains why the other, `/services/collector/event`, needs a custom body template that loses events.
 
 ## Prerequisites
 
 - A Splunk instance with the HTTP Event Collector enabled and an HEC token. See [Set up and use HTTP Event Collector](https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector) in the Splunk documentation.
+- The source type of that HEC token set to `netbird:activity`. Splunk then labels every NetBird event with it, and the search in Step 2 matches it.
 - An HEC endpoint that NetBird can reach. In a self-hosted deployment, the Management service sends the events, so it must be able to reach HEC.
-- If the HEC endpoint is HTTPS, a certificate on HEC that is issued for its hostname. NetBird rejects Splunk's default HEC certificate when you click **Connect**. Configure HEC with your own certificate first.
+- If the HEC endpoint is HTTPS, a certificate on HEC that is issued for its hostname by a certificate authority that NetBird trusts. NetBird rejects Splunk's default HEC certificate. In a self-hosted deployment, a certificate from a private certificate authority works only after you add that authority to the trust store of the Management service.
 - No other Event Streaming integration enabled on the account. Disable any other one first: NetBird allows only one enabled integration at a time.
 
 ## Step 1: Configure the Generic HTTP integration
 
 1. In the NetBird dashboard, go to **Integrations → Event Streaming**, find **Generic HTTP** and click **Connect Generic HTTP**.
 2. On the **General** tab, set the following, then click **Continue**:
-   - **Enter your Endpoint URL**: `https://YOUR-SPLUNK-HOST:8088/services/collector/event`
-   - **Authentication**: **No Authentication**
+   - **Enter your Endpoint URL**: `https://YOUR-SPLUNK-HOST:8088/services/collector/raw`
+   - **Authentication**: **No Authentication**. The token goes in a header in the next step. The **Bearer Token** option sends `Authorization: Bearer ...`, which Splunk rejects.
 3. On the **Headers** tab, click **Add Header** and enter the following, then click **Continue**:
    - Name: `Authorization`
    - Value: `Splunk YOUR-HEC-TOKEN`
-4. On the **Body Template** tab, turn on **Custom Body Template (optional)** and replace the example with this:
+4. On the **Body Template** tab, leave **Custom Body Template (optional)** off and click **Connect**.
 
-```text
-{
-  "time": {{.Timestamp.Unix}},
-  "source": "netbird",
-  "sourcetype": "netbird:activity",
-  "event": {
-    "id": "{{.ID}}",
-    "timestamp": "{{.Timestamp.Format "2006-01-02T15:04:05.999Z07:00"}}",
-    "message": "{{.Message}}",
-    "initiator_id": "{{.InitiatorID}}",
-    "target_id": "{{.TargetID}}",
-    "reference": "{{.Reference}}",
-    "meta": "{{.Meta}}"
-  }
-}
-```
+When you click **Connect**, NetBird sends a test event to Splunk. If the test fails, NetBird does not create the integration. The dashboard shows an error that starts with `Code 412` and ends with the reason. When Splunk answered, the reason is Splunk's answer in lower case, for example `body: {"text":"invalid token","code":4}`:
 
-The template's `sourcetype` line sets the source type `netbird:activity`, which the search in Step 2 matches.
-
-5. Click **Connect**.
-
-Three details in these settings need care:
-
-- **The header value starts with `Splunk`, not `Bearer`.** The **Bearer Token** option sends `Authorization: Bearer ...`, which Splunk answers with `invalid authorization`.
-- **Keep the quotes around `{{.Meta}}`.** NetBird prints `meta` as text such as `map[platform:generic_http]`, not as JSON. Without the quotes the body is not valid JSON, Splunk answers `invalid data format`, and NetBird does not create the integration.
-- **Special characters arrive HTML-escaped.** The body template escapes every value it inserts. For example, a DNS zone named `R&D+ops` appears in `meta` in Splunk as `R&amp;D&#43;ops`. [Custom Body Template](/manage/activity/event-streaming/generic-http#custom-body-template-optional) describes this escaping.
-
-When you click **Connect**, NetBird sends a test event to Splunk. If Splunk rejects it, NetBird does not create the integration. The dashboard shows an error that starts with `Code 412` and ends with Splunk's answer, for example `body: {"text":"no data","code":5}`:
-
-| Splunk's answer | Cause |
+| The error ends with | Cause |
 |---|---|
-| `no data` (code 5) | The body template is off, so the body has no `event` key. |
-| `invalid data format` (code 6) | The body is not valid JSON. Check the quotes around `{{.Meta}}`. |
 | `token is required` (code 2) | The `Authorization` header is missing. |
 | `invalid authorization` (code 3) | The header value does not start with `Splunk`. |
+| `invalid token` (code 4) | The header value starts with `Splunk`, but the token after it is not a valid HEC token. |
 | `data channel is missing` (code 10) | Indexer acknowledgment is enabled on the HEC token. On the **Headers** tab, add a second header named `X-Splunk-Request-Channel` with a GUID of your choice as its value. |
-
-<Note>
-    To send events without a body template, use `/services/collector/raw` in the endpoint URL and leave the body template disabled. Splunk then indexes NetBird's default JSON body as it is. The search in Step 2 does not find those events, because they carry no `netbird:activity` source type.
-</Note>
+| `x509: certificate is not valid for any names` | HEC presents Splunk's default certificate. Configure HEC with a certificate issued for its hostname. |
+| `x509: certificate signed by unknown authority` | NetBird does not trust the certificate authority that issued the HEC certificate. Use a certificate from an authority that NetBird trusts. |
 
 ## Step 2: Verify in Splunk
 
@@ -69,24 +40,33 @@ Run this search in Splunk:
 sourcetype="netbird:activity"
 ```
 
-If the search finds nothing after **Connect** succeeded, check which index your HEC token writes to. When your Splunk user does not search that index by default, add it to the search: `index=YOUR-HEC-INDEX sourcetype="netbird:activity"`.
-
 The search returns the test event, with the message `integration test event for generic http endpoint`. Now change something in NetBird, for example create a group, and run the search again. The new event looks like this:
 
 ```json
 {
-    "id": "4401",
-    "timestamp": "2026-12-07T10:22:53.636Z",
-    "message": "group created",
-    "initiator_id": "<user-id>",
+    "ID": 4949,
+    "Timestamp": "2026-12-07T13:49:36.091750587Z",
+    "Message": "group created",
+    "InitiatorID": "<user-id>",
     "target_id": "<group-id>",
-    "reference": "https://app.netbird.io/activity?id=4401",
-    "meta": "map[]"
+    "meta": {},
+    "reference": "https://app.netbird.io/activity?id=4949"
 }
 ```
 
-Splunk's `_time` is the event time in whole seconds. The `timestamp` field keeps the milliseconds.
+If the search finds nothing after **Connect** succeeded, check which index your HEC token writes to. When your Splunk user does not search that index by default, add it to the search: `index=YOUR-HEC-INDEX sourcetype="netbird:activity"`.
+
+Splunk extracts the fields of the event, so you can search on them. Values inside `meta` get a `meta.` prefix, for example `meta.zone_name` on a DNS zone event.
 
 <Note>
     The test event uses the settings you just saved. Events from real activity can keep using the previous settings for up to five minutes after an edit (see [Delivery](/manage/activity/event-streaming#delivery)). After you change the integration, wait five minutes before you conclude that events are not arriving.
 </Note>
+
+## Why not the `/services/collector/event` endpoint
+
+The `/services/collector/event` endpoint rejects NetBird's default body with `no data` (code 5), so it needs a [custom body template](/manage/activity/event-streaming/generic-http#custom-body-template-optional) that wraps each event in an `event` key. Don't use a custom body template for Splunk. The body template does not escape values for JSON, which causes two problems:
+
+- **Events are lost.** A value that contains a tab, a line break, or a backslash that does not start a valid JSON escape makes the body invalid JSON. For example, the events of a DNS zone named `CORP\Engineering` never arrive. Splunk answers `invalid data format` (code 6), NetBird does not retry, and the event is dropped. The test event cannot catch this, because its values contain none of these characters.
+- **Values change.** A backslash that does start a valid JSON escape is turned into that character: `C:\new` arrives with a line break in place of `\n`. The characters `&`, `<`, `>`, `"` and `+` arrive HTML-escaped, for example `R&D+ops` as `R&amp;D&#43;ops`.
+
+The default body has neither problem: NetBird encodes it as JSON itself, and the same values arrive unchanged on `/services/collector/raw`.
