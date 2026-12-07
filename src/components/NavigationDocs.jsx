@@ -447,6 +447,10 @@ export const docsNavigation = [
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
                             },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
+                            },
                         ],
                     },
                 ],
