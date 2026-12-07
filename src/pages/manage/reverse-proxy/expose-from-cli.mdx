@@ -28,14 +28,14 @@ An account administrator must enable peer expose before any peer can use the `ne
 ### From the dashboard
 
 1. Navigate to **Settings** > **Clients** in the NetBird dashboard.
-2. Scroll to the **Peer Expose** section.
+2. Scroll to the **Expose Services from CLI** section.
 3. Toggle **Enable Peer Expose** on.
 4. Select specific **peer groups** that are allowed to expose services. Groups without proper permission will get a `PermissionDenied` error. 
 5. Click **Save Changes**.
 
 ### From the API
 
-Set `peer_expose_enabled` to `true` in the account settings:
+Set `peer_expose_enabled` to `true` in the account settings. This `PUT` replaces all account settings, so the body below is partial. Fetch the current settings with `GET /api/accounts` and include them in the `settings` object before you run it:
 
 ```bash
 curl -X PUT "https://api.netbird.io/api/accounts/{account_id}" \
@@ -49,7 +49,7 @@ curl -X PUT "https://api.netbird.io/api/accounts/{account_id}" \
   }'
 ```
 
-Set `peer_expose_groups` to an array of peer group IDs to restrict which peers can expose services.
+Set `peer_expose_groups` to an array of peer group IDs to restrict which peers can expose services. At least one group is required.
 
 ## Basic usage
 
@@ -87,7 +87,7 @@ For L4 services, the output includes the external port on the proxy cluster:
 ```
 Service exposed successfully!
   Name:     myapp-a1b2c3
-  URL:      myapp-a1b2c3.proxy.example.com:5432
+  URL:      tcp://myapp-a1b2c3.proxy.example.com:5432
   Protocol: tcp
   Internal: 5432
   External: 5432
@@ -132,7 +132,7 @@ netbird expose <port> [flags]
 | `--with-pin` | string | | Protect the exposed service with a 6-digit PIN. HTTP only. |
 | `--with-password` | string | | Protect the exposed service with a password. HTTP only. |
 | `--with-user-groups` | strings | | Restrict access to specific user groups via SSO. HTTP only. |
-| `--with-custom-domain` | string | | Custom domain for the exposed service, must be configured in your account. |
+| `--with-custom-domain` | string | | Custom domain for the exposed service (served at `<name>.<domain>`), must be configured in your account. |
 | `--with-name-prefix` | string | | Prefix for the generated service name (e.g. `--with-name-prefix my-app`). |
 
 <Note>
@@ -161,7 +161,7 @@ netbird expose 8080 --with-password mysecretpassword
 
 ### SSO user group restriction
 
-Restrict access to users in specific groups from your identity provider:
+Restrict access to users in specific NetBird groups (by group name):
 
 ```shell
 netbird expose 8080 --with-user-groups engineering,devops
@@ -204,7 +204,7 @@ The prefix must follow these rules:
 
 ### Custom domain
 
-Use `--with-custom-domain` to expose the service on a domain you own:
+Use `--with-custom-domain` to expose the service under a base domain you own (the generated service name is prepended, so the example below serves at `<name>.app.example.com`):
 
 ```shell
 netbird expose 8080 --with-custom-domain app.example.com
@@ -250,7 +250,7 @@ A session expires when the management server does not receive a renewal within 9
 - **Daemon restarted** while an expose session is active.
 - **Management server unavailable** long enough to interrupt renewals. A restart does not itself delete sessions, but a failed renewal ends the client's renewal loop.
 
-When a session expires, the management server automatically deletes the ephemeral service and logs a **"Peer expose expired"** activity event.
+When a session expires, the management server automatically deletes the ephemeral service and logs a **"Peer exposed service expired"** activity event.
 
 <Note>
     The TTL is not a guarantee that access ends within 90 seconds. Until cleanup removes the service, the proxy may continue routing requests if the backend is still reachable. Use authentication for sensitive services and stop sessions gracefully when possible.
@@ -271,9 +271,9 @@ peer has reached the maximum number of active expose sessions (10)
 The `netbird expose` command requires permission at two levels:
 
 1. **Account level** — The Peer Expose feature must be enabled in account settings.
-2. **Group level** — If `peer_expose_groups` is configured, the peer must belong to at least one of the specified groups.
+2. **Group level** — At least one group must be configured in `peer_expose_groups`, and the peer must belong to at least one of the specified groups.
 
-If the peer does not have permission, the command returns a "permission denied" error.
+If the peer does not have permission, the command fails with `peer expose is not enabled for this account` or `peer is not in an allowed expose group`.
 
 ## Comparison with dashboard services
 
@@ -289,17 +289,16 @@ If the peer does not have permission, the command returns a "permission denied" 
 | **Advanced settings** | Host header, redirect rewriting, PROXY protocol, session timeout | Not available |
 | **Visibility** | Always shown in dashboard | Shown while active |
 | **Rate limit** | None | Max 10 per peer |
-| **Source label** | Permanent | Ephemeral |
 
 ## Activity tracking
 
-All peer expose actions are recorded in the activity log and visible in the dashboard under **Events** > **Audit**:
+All peer expose actions are recorded in the activity log and visible in the dashboard under **Audit Events**:
 
 | Event | Description |
 |-------|-------------|
 | **Peer exposed service** | A peer created an expose session. Includes peer name, domain, and whether authentication is enabled. |
 | **Peer unexposed service** | A peer stopped an expose session (Ctrl+C or explicit stop). |
-| **Peer expose expired** | An expose session was removed because the renewal TTL expired. |
+| **Peer exposed service expired** | An expose session was removed because the renewal TTL expired. |
 
 ## Troubleshooting
 
@@ -311,18 +310,18 @@ The NetBird daemon is not connected. Start it with:
 netbird up
 ```
 
-### "permission denied"
+### "peer expose is not enabled for this account" or "peer is not in an allowed expose group"
 
 Either peer expose is disabled in account settings, or your peer is not in an allowed group. Ask your account administrator to:
 
 1. Enable **Peer Expose** in **Settings** > **Clients**.
-2. Add your peer's group to the allowed peer groups (or leave the group list empty to allow all peers).
+2. Add your peer's group to the allowed peer groups (at least one group is required).
 
 ### "peer has reached the maximum number of active expose sessions (10)"
 
 You have 10 active expose sessions on this peer. Stop one of them before creating a new one. Sessions that are no longer renewed expire 90 seconds after their last successful renewal and are removed on a subsequent cleanup pass, normally within another 30 seconds.
 
-### "generate service name: invalid name prefix"
+### "validate expose request: invalid name prefix"
 
 The `--with-name-prefix` value contains invalid characters. The prefix must be:
 
@@ -398,7 +397,7 @@ netbird expose --protocol udp --with-external-port 27015 27015
 
 ### TLS passthrough
 
-Expose a service that handles its own TLS termination:
+Expose a service that handles its own TLS termination under a custom domain (served at `<name>.tls.example.com`):
 
 ```shell
 netbird expose --protocol tls --with-custom-domain tls.example.com 4443
