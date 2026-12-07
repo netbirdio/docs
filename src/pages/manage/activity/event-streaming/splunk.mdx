@@ -1,0 +1,88 @@
+# Stream Activity Events to Splunk
+
+Splunk's HTTP Event Collector (HEC) does not accept the default body that NetBird's [Generic HTTP](/manage/activity/event-streaming/generic-http) integration sends: its `/services/collector/event` endpoint answers `no data`. This page gives the settings that make it work.
+
+## Prerequisites
+
+- A Splunk instance with the HTTP Event Collector enabled and an HEC token. See [Set up and use HTTP Event Collector](https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector) in the Splunk documentation.
+- An HEC endpoint that NetBird can reach. In a self-hosted deployment, the Management service sends the events, so it must be able to reach HEC.
+- If the HEC endpoint is HTTPS, a certificate on HEC that is issued for its hostname. NetBird rejects Splunk's default HEC certificate when you click **Connect**. Configure HEC with your own certificate first.
+- No other Event Streaming integration enabled on the account. Disable any other one first: NetBird allows only one enabled integration at a time.
+
+## Step 1: Configure the Generic HTTP integration
+
+1. In the NetBird dashboard, go to **Integrations → Event Streaming**, find **Generic HTTP** and click **Connect Generic HTTP**.
+2. On the **General** tab, set the following, then click **Continue**:
+   - **Enter your Endpoint URL**: `https://YOUR-SPLUNK-HOST:8088/services/collector/event`
+   - **Authentication**: **No Authentication**
+3. On the **Headers** tab, click **Add Header** and enter the following, then click **Continue**:
+   - Name: `Authorization`
+   - Value: `Splunk YOUR-HEC-TOKEN`
+4. On the **Body Template** tab, turn on **Custom Body Template (optional)** and replace the example with this:
+
+```text
+{
+  "time": {{.Timestamp.Unix}},
+  "source": "netbird",
+  "sourcetype": "netbird:activity",
+  "event": {
+    "id": "{{.ID}}",
+    "timestamp": "{{.Timestamp.Format "2006-01-02T15:04:05.999Z07:00"}}",
+    "message": "{{.Message}}",
+    "initiator_id": "{{.InitiatorID}}",
+    "target_id": "{{.TargetID}}",
+    "reference": "{{.Reference}}",
+    "meta": "{{.Meta}}"
+  }
+}
+```
+
+The template's `sourcetype` line sets the source type `netbird:activity`, which the search in Step 2 matches.
+
+5. Click **Connect**.
+
+Two details in these settings cause most failed setups:
+
+- **The header value starts with `Splunk`, not `Bearer`.** The **Bearer Token** option sends `Authorization: Bearer ...`, which Splunk answers with `invalid authorization`.
+- **Keep the quotes around `{{.Meta}}`.** NetBird prints `meta` as text such as `map[platform:generic_http]`, not as JSON. Without the quotes the body is not valid JSON, Splunk answers `invalid data format`, and NetBird does not create the integration.
+
+When you click **Connect**, NetBird sends a test event to Splunk. If Splunk rejects it, NetBird does not create the integration. The dashboard shows an error that starts with `Code 412` and ends with Splunk's answer, for example `body: {"text":"no data","code":5}`:
+
+| Splunk's answer | Cause |
+|---|---|
+| `no data` (code 5) | The body template is off, so the body has no `event` key. |
+| `invalid data format` (code 6) | The body is not valid JSON. Check the quotes around `{{.Meta}}`. |
+| `token is required` (code 2) | The `Authorization` header is missing. |
+| `invalid authorization` (code 3) | The header value does not start with `Splunk`. |
+
+<Note>
+    To send events without a body template, use `/services/collector/raw` in the endpoint URL and leave the body template disabled. Splunk then indexes NetBird's default JSON body as it is. The search in Step 2 does not find those events, because they carry no `netbird:activity` source type.
+</Note>
+
+## Step 2: Verify in Splunk
+
+Run this search in Splunk:
+
+```text
+sourcetype="netbird:activity"
+```
+
+The search returns the test event, with the message `integration test event for generic http endpoint`. Now change something in NetBird, for example create a group, and run the search again. The new event looks like this:
+
+```json
+{
+    "id": "4401",
+    "timestamp": "2026-12-07T10:22:53.636Z",
+    "message": "group created",
+    "initiator_id": "<user-id>",
+    "target_id": "<group-id>",
+    "reference": "https://app.netbird.io/activity?id=4401",
+    "meta": "map[]"
+}
+```
+
+Splunk's `_time` is the event time in whole seconds. The `timestamp` field keeps the milliseconds.
+
+<Note>
+    The test event uses the settings you just saved. Events from real activity can keep using the previous settings for up to five minutes after an edit (see [Delivery](/manage/activity/event-streaming#delivery)). After you change the integration, wait five minutes before you conclude that events are not arriving.
+</Note>
