@@ -992,7 +992,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
