@@ -487,17 +487,22 @@ const nextConfig = {
             // documentation redirects for integrations
             {
                 source: '/how-to/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/manage/integrations/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/client/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
+                permanent: true,
+            },
+            {
+                source: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {

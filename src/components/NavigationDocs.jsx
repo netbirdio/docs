@@ -447,6 +447,10 @@ export const docsNavigation = [
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
                             },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
+                            },
                         ],
                     },
                 ],
@@ -988,7 +992,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
@@ -1018,6 +1022,10 @@ export const docsNavigation = [
                     {
                         title: 'Active Directory & Windows File Shares',
                         href: '/use-cases/remote-access/active-directory',
+                    },
+                    {
+                        title: 'Clientless Access to LLM APIs via Reverse Proxy',
+                        href: '/use-cases/remote-access/clientless-llm-api-access',
                     },
                     {
                         title: 'Clientless RDP for Third Parties',

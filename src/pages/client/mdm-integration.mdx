@@ -104,7 +104,8 @@ These keys shape the server that [`allowServerSSH`](#allowServerSSH) lets run. T
 | You want to | Set | What to know |
 | --- | --- | --- |
 | Add a shared secret to every connection | [`preSharedKey`](#preSharedKey) | Every peer, including routing peers and servers, needs the same key, or they cannot connect to each other. Local users can read the key. |
-| Maintain an existing Rosenpass setup | [`rosenpassEnabled`](#rosenpassEnabled) and [`rosenpassPermissive`](#rosenpassPermissive) | Rosenpass is deprecated; avoid making new deployments depend on it. Permissive mode lets peers without Rosenpass still connect. These keys do not control post-quantum TLS. |
+| Add post-quantum protection | [`mlkemEnabled`](#mlkemEnabled) to `true` | Peers that do not run ML-KEM still connect, without the post-quantum key. Add [`mlkemStrict`](#mlkemStrict) only once every peer the device must reach runs ML-KEM. |
+| Keep Rosenpass on devices that still use it (deprecated) | [`rosenpassEnabled`](#rosenpassEnabled) and [`rosenpassPermissive`](#rosenpassPermissive) to `true` | Permissive mode lets peers without Rosenpass still connect. Plan the move to ML-KEM. |
 
 ### Support and monitoring
 
@@ -155,6 +156,7 @@ Why each column looks the way it does:
 Leave these keys out unless you have a specific reason:
 
 - `preSharedKey`, `rosenpassEnabled`, `rosenpassPermissive`: each has to match on every peer, or devices lose their connections. See [Encryption keys](#encryption-keys).
+- `mlkemStrict`: cuts a device off from every peer that does not run ML-KEM.
 - `disableClientRoutes`: cuts a device off from every network resource and exit node.
 - `wireguardPort`: the default suits almost every fleet.
 - `extraIFaceBlackList`: the built-in list already covers Docker, other VPNs, and loopback.
@@ -354,17 +356,20 @@ These keys shape the desktop app on Windows and macOS. The app reads them itself
 
 ### Encryption keys
 
-These keys change how connections are encrypted. A pre-shared key, and Rosenpass outside permissive mode, have to match on both ends of a connection, so a key sent to only part of a fleet can cut that part off from the rest.
+These keys change how connections are encrypted. A pre-shared key, Rosenpass outside permissive mode, and ML-KEM in strict mode have to match on both ends of a connection, so a key sent to only part of a fleet can cut that part off from the rest.
 
 | Key | Type | What it does |
 | --- | --- | --- |
 | <span id="preSharedKey"></span>`preSharedKey` | string | A WireGuard pre-shared key mixed into every connection this device makes. Only peers configured with the **same** key can connect to each other. Redacted in logs, and never returned by the client API. |
-| <span id="rosenpassEnabled"></span>`rosenpassEnabled` | boolean | Turns on [Rosenpass](/client/post-quantum-cryptography), a post-quantum key exchange that rotates a fresh pre-shared key every two minutes. Deprecated; avoid making new deployments depend on it. A device with Rosenpass on cannot connect to a peer without it unless `rosenpassPermissive` is also on. |
-| <span id="rosenpassPermissive"></span>`rosenpassPermissive` | boolean | Part of the deprecated Rosenpass feature. With Rosenpass on, lets this device fall back to a standard WireGuard connection with a peer that does not run Rosenpass, and keeps using Rosenpass with the peers that do. |
+| <span id="mlkemEnabled"></span>`mlkemEnabled` | boolean | Turns on [ML-KEM](/client/post-quantum-key-exchange#ml-kem), which derives a post-quantum pre-shared key with every peer that also runs it, and connects classically to the others. Wins over `NB_ENABLE_PQ_MLKEM` and the profile setting. An unreadable value is ignored. |
+| <span id="mlkemStrict"></span>`mlkemStrict` | boolean | With ML-KEM on, blocks traffic to any peer until the post-quantum key is in place, so peers that do not run ML-KEM cannot connect at all. An unreadable value is treated as `true`. |
+| <span id="rosenpassEnabled"></span>`rosenpassEnabled` | boolean | Turns on [Rosenpass](/client/post-quantum-key-exchange), a post-quantum key exchange that rotates a fresh pre-shared key every two minutes. Experimental. A device with Rosenpass on cannot connect to a peer without it unless `rosenpassPermissive` is also on. |
+| <span id="rosenpassPermissive"></span>`rosenpassPermissive` | boolean | With Rosenpass on, lets this device fall back to a standard WireGuard connection with a peer that does not run Rosenpass, and keeps using Rosenpass with the peers that do. |
 
 - **A pre-shared key splits your network in two.** Devices that have the key and devices that do not cannot connect to each other. If you pushed a `preSharedKey` to your laptops only, they would lose every routing peer and server that does not carry the same key. Only use it when every peer, including routing peers and servers, gets the same key.
 - **The pre-shared key is not hidden from local users.** By default, standard users can read the NetBird policy key on Windows, and the macOS managed-preferences file is readable by every user. Treat the key as an extra layer of protection, never as a credential that only administrators know.
-- **Rosenpass is deprecated.** Keep these keys for existing setups only; avoid introducing a new dependency on Rosenpass. In an existing mixed fleet, permissive mode allows peers without Rosenpass to stay connected. These settings affect WireGuard tunnels; [post-quantum TLS](/client/post-quantum-cryptography#post-quantum-tls) is negotiated separately.
+- **To roll out ML-KEM, start without strict mode.** Push `mlkemEnabled: true` alone, so devices keep reaching peers that do not run ML-KEM yet, and add `mlkemStrict: true` once every peer runs it. The account setting in NetBird Management can also turn ML-KEM on or make it strict for every peer, as a minimum over this policy; see [How the mode is chosen](/client/post-quantum-key-exchange#how-the-mode-is-chosen).
+- **To roll out Rosenpass, start in permissive mode.** Push `rosenpassEnabled: true` with `rosenpassPermissive: true`, so devices that do not have Rosenpass yet can still connect. Remove permissive mode once every peer runs Rosenpass.
 
 ### Support and monitoring keys
 
