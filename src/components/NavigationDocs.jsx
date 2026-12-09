@@ -1048,6 +1048,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
                     },
                     {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
+                    },
+                    {
                         title: 'Site-to-Site',
                         href: '/use-cases/remote-access/site-to-site',
                     },
