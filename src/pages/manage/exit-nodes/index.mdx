@@ -1,0 +1,112 @@
+import {Note, Warning} from "@/components/mdx"
+import {Tiles} from "@/components/Tiles"
+
+export const description =
+    'Route the internet traffic of selected peers through one or more peers in your network, and decide who can use each exit node with access control policies.'
+
+# Exit Nodes
+
+An exit node sends the internet traffic of other peers through one or more peers in your network. Traffic leaves the internet from the exit node's public IP address instead of the device's own connection. Teams use exit nodes to give remote workers a fixed egress IP for allowlists, to keep traffic on a trusted network while traveling, or to meet compliance rules about where internet traffic exits.
+
+Exit nodes have their own page in the dashboard under **Network Routing** > **Exit Nodes**. Each exit node is a named object with its own peers, settings and access control policies.
+
+<p>
+    <img src="/docs-static/img/manage/exit-nodes/exit-nodes-table.png" alt="The Exit Nodes page listing two exit nodes, EU Egress and US Egress, with their status, location, peers, policies and Auto Apply setting" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    Exit nodes used to be configured as network routes with the network `0.0.0.0/0`. That setup will be deprecated. Existing routes keep working for now, but move them to the Exit Nodes page as described in [Migrate from Network Routes](/manage/exit-nodes/migrate-from-network-routes).
+</Note>
+
+To set one up, follow [Create and Manage Exit Nodes](/manage/exit-nodes/create-and-manage).
+
+The screenshot below shows a finished setup in the Group view of [Control Center](/manage/control-center). The `Remote Workers` group connects through the `US Egress Access` policy to the `US Egress` exit node in the United States. The exit node has two peers, so if one goes offline, traffic fails over to the other.
+
+<p>
+    <img src="/docs-static/img/manage/exit-nodes/control-center-us-egress-ha.png" alt="NetBird dashboard Control Center, Group view: the Remote Workers group connects through the policy US Egress Access to the exit node US Egress in the United States, which has 2 peers" className="imagewrapper-big"/>
+</p>
+
+## How exit nodes work
+
+An exit node has three parts:
+
+- **Peers**: one or more peers that forward internet traffic and masquerade it behind their own public IP. A peer belongs to at most one exit node.
+- **Access control policies**: a policy whose destination is the exit node decides which peers may use it. The policy's source groups are the users and devices whose traffic goes through the exit node.
+- **Auto Apply**: whether those peers start using the exit node as soon as they receive it, or only after a user selects it in the NetBird client.
+
+<p>
+    <img src="/docs-static/img/manage/exit-nodes/exit-node-flow.png" alt="Exit node traffic flow: 1. NetBird Management sends the Remote Worker a default route 0.0.0.0/0 because the policy US Egress Access allows it. 2. The Remote Worker sends all internet traffic to us-central-egress-01, metric 100, the primary peer of the exit node US Egress. 3. The traffic leaves for the internet with the exit node's public IP. If the primary is unavailable, traffic goes through us-central-egress-02, metric 200, the failover peer." className="imagewrapper-big"/>
+</p>
+
+When a peer is a source of an enabled policy that targets an enabled exit node, NetBird sends it a default route (`0.0.0.0/0`) through the exit node's enabled peers. Without such a policy, no peer can use the exit node, even if the exit node itself is enabled.
+
+### Peers, metrics and high availability
+
+Each peer of an exit node has a **metric** from 1 to 9999 and an **Active** switch. Clients prefer the active peer with the lowest metric. When it becomes unavailable, they fail over to the next one:
+
+- **Different metrics** give you primary and failover: all clients use the lowest metric peer while it is reachable.
+- **Equal metrics** let each client pick a peer it has a direct connection to, and among those the one with the lowest latency, which in practice is the nearest one. See [Regional exit nodes](/manage/exit-nodes/deployment-patterns#regional-exit-nodes).
+
+An exit node with more than one active peer is highly available, and the dashboard shows the peer count in green in the **High Availability** column. For how clients pick and switch routing peers, see [How Routing Peers Work](/manage/networks/how-routing-peers-work#high-availability).
+
+### Access control
+
+The exit node's policies are ordinary [access control policies](/manage/access-control) with the exit node as their destination. Some rules apply to them:
+
+- A policy that targets an exit node can have only that one rule.
+- The protocol and ports of the rule restrict what can go through the exit node. For example, a rule for TCP port 443 lets peers browse HTTPS websites through the exit node, while other traffic to the internet is blocked at the exit node.
+- [Posture checks](/manage/access-control/posture-checks) on the policy decide which source peers receive the exit node. This is how you switch exit nodes on by location or by network; see [Deployment Patterns](/manage/exit-nodes/deployment-patterns).
+- Deleting an exit node also deletes the policies whose destination it is.
+
+### Auto Apply
+
+**Auto Apply** is on by default. Peers that the exit node's policies allow start routing their internet traffic through it as soon as they receive it. With Auto Apply off, the exit node shows up in the client's exit node list, and nothing changes until the user selects it. In both cases the user's own selection in the client takes precedence. See [Auto Apply and Client Selection](/manage/exit-nodes/auto-apply-and-client-selection).
+
+## Requirements
+
+| Requirement | Version |
+|---|---|
+| NetBird client on a peer that routes traffic for an exit node | v0.36.6 or later |
+| NetBird client to apply an exit node automatically (Auto Apply) | v0.55.0 or later |
+| IPv6 traffic through an exit node (`::/0`) | v0.71.0 or later on the exit node's peers and the clients |
+
+Any platform that can act as a routing peer can be an exit node's peer: Linux, Windows, macOS, FreeBSD, Android, tvOS and Docker. Linux is the usual choice for production because it uses kernel WireGuard. See [Routing peer requirements](/manage/networks/how-routing-peers-work#requirements).
+
+Exit nodes follow the **Routes** permissions in [user roles](/manage/team/user-roles): users who can view or manage routes can view or manage exit nodes.
+
+<Warning>
+    An exit node's default route matches all traffic, not only traffic to the internet. Peers that use an exit node can reach any network its peers can reach, including their local LAN. Read [Security, DNS and Performance](/manage/exit-nodes/security-dns-and-performance) before you deploy one.
+</Warning>
+
+## Get started
+
+<Tiles
+    title="Exit Nodes"
+    items={[
+        {
+            href: '/manage/exit-nodes/create-and-manage',
+            name: 'Create and Manage Exit Nodes',
+            description: 'Add an exit node, its peers and policies, then edit, disable or delete it.',
+        },
+        {
+            href: '/manage/exit-nodes/auto-apply-and-client-selection',
+            name: 'Auto Apply and Client Selection',
+            description: 'How clients pick up exit nodes, how users select them, and how to enforce one.',
+        },
+        {
+            href: '/manage/exit-nodes/deployment-patterns',
+            name: 'Deployment Patterns',
+            description: 'Regional exit nodes, location-based routing and selective internal access.',
+        },
+        {
+            href: '/manage/exit-nodes/security-dns-and-performance',
+            name: 'Security, DNS and Performance',
+            description: 'Limit what an exit node exposes, avoid DNS leaks, IPv6 and throughput.',
+        },
+        {
+            href: '/manage/exit-nodes/migrate-from-network-routes',
+            name: 'Migrate from Network Routes',
+            description: 'Move exit nodes that were set up as 0.0.0.0/0 network routes.',
+        },
+    ]}
+/>

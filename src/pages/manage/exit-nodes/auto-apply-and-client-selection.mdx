@@ -1,0 +1,101 @@
+import {Note, Warning} from "@/components/mdx"
+
+export const description =
+    'How NetBird clients pick up exit nodes, how users select and deselect them, and how to enforce an exit node on managed devices.'
+
+# Auto Apply and Client Selection
+
+An exit node reaches every peer that is a source of one of its policies. **Auto Apply** decides what happens next on each device: whether it starts using the exit node right away, or waits until the user turns it on.
+
+## How Auto Apply works
+
+- **Auto Apply on** (the default): peers start routing their internet traffic through the exit node as soon as they receive it. Users do not have to do anything, and most will not notice.
+- **Auto Apply off**: the exit node appears in the client's exit node list, like a network the user has not joined. Nothing changes until the user selects it.
+
+In both cases the user's own choice wins. A user who deselects the exit node stays off it even with Auto Apply on, and a user who selects it stays on it. Auto Apply sets the starting position of the switch on each device; it does not lock it. To stop users from turning the exit node off, see [Enforce an exit node on managed devices](#enforce-an-exit-node-on-managed-devices).
+
+You can change Auto Apply at any time with the switch in the **Auto Apply** column of the Exit Nodes page, or on the **Additional Settings** tab when you edit the exit node.
+
+<Note>
+    Auto Apply requires NetBird client v0.55.0 or later on the peers that use the exit node. Older clients do not apply exit nodes automatically, and their users select the exit node themselves.
+</Note>
+
+## Select an exit node in the client
+
+The client lists each exit node under its name.
+
+In the desktop app, open the NetBird menu and pick the exit node under **Exit Node**. Choose the exit node again, or pick none, to stop using it.
+
+On the command line, exit nodes are listed with the other networks:
+
+```bash
+netbird networks ls
+```
+
+An exit node that Auto Apply has not turned on shows as `Not Selected`. Select it by its name, and deselect it the same way:
+
+```bash
+netbird networks select "US Egress"
+netbird networks deselect "US Egress"
+```
+
+The selection is saved on the device and kept across restarts.
+
+## One automatic exit node per device
+
+Make sure each device receives at most one exit node with Auto Apply on. When a device receives several, the client turns on one of them: the one whose name comes first alphabetically. The metric of the peers, their latency and whether they are online play no part in that choice. If the peers of that exit node go offline, the device keeps it selected and loses internet access, even while another exit node is reachable.
+
+To avoid this:
+
+- Turn Auto Apply on for only one exit node per source group, and keep those groups from overlapping. A peer in two source groups receives both exit nodes.
+- Offer other exit nodes with Auto Apply off, so users can switch to them manually.
+- To give users nearby peers or failover, add more peers to the same exit node instead of creating more exit nodes. Metrics and nearest-peer selection only work between the peers of one exit node. See [Regional exit nodes](/manage/exit-nodes/deployment-patterns#regional-exit-nodes).
+
+## Enforce an exit node on managed devices
+
+Auto Apply turns the exit node on, but users can still turn it off in the client or with `netbird networks deselect`. When company devices must send their internet traffic through the exit node and users must not opt out, combine Auto Apply with the `disableNetworks` client policy. The NetBird daemon on the device enforces it and rejects every network selection, so the selection cannot be changed from the client app or the CLI.
+
+The example continues with laptops in the `Remote Workers` group and the `US Egress` exit node.
+
+<Note>
+    The `disableNetworks` MDM key requires NetBird client v0.73.0 or later. The `--disable-networks` service flag requires v0.69.0 or later.
+</Note>
+
+### 1. Keep Auto Apply on
+
+Create the exit node with **Auto Apply** on and a policy from `Remote Workers` to the exit node, as described in [Create and Manage Exit Nodes](/manage/exit-nodes/create-and-manage). Use a group that contains only the devices that must use the exit node.
+
+### 2. Lock network selection on the devices
+
+Deliver `disableNetworks: true` to the devices with your device management tool: a registry policy or Intune profile on Windows, a configuration profile on macOS. See [MDM Integration](/client/mdm-integration) for how the client applies a policy, and the [Windows](/manage/peers/mdm-deployment/windows-mdm-policy), [macOS](/manage/peers/mdm-deployment/macos-mdm-policy) and [iOS](/manage/peers/mdm-deployment/ios-mdm-policy) pages for the payload formats. The daemon reads the policy about once a minute, so it takes effect without restarting NetBird.
+
+On Linux devices and servers, where there is no MDM channel, set the flag when you install the service:
+
+```bash
+netbird service install --disable-networks
+```
+
+With the policy in place, the Networks and Exit Node menus disappear from the client app, and the daemon rejects selection commands:
+
+```bash
+netbird networks deselect all
+# Error: failed to deselect networks: network selection is disabled by the administrator
+```
+
+`disableUpdateSettings` is not a substitute: it makes the client's settings read-only but does not affect network selection. `disableNetworks` is the key that locks the exit node.
+
+### 3. Deploy the lock before users change the selection
+
+A user's selection is saved on the device. If a user deselects the exit node before the policy arrives, that choice keeps winning over Auto Apply: the policy blocks new selections, but it does not clear one that was already saved. Roll out `disableNetworks` before, or together with, the exit node.
+
+If a device is already in that state, clear its saved selection once: stop the NetBird service, delete the daemon state file (`/var/lib/netbird/state.json` on Linux; the same file in the NetBird data directory on other platforms), and start the service again. The exit node is applied automatically when the client reconnects.
+
+### 4. Verify
+
+On a locked device, `netbird networks ls` returns the `network selection is disabled by the administrator` error instead of a list, and the device's public IP, for example from `curl ifconfig.me`, matches the public IP of the exit node's primary peer. To confirm the policy reached the daemon, use `netbird debug config` as described in [Verifying enforcement](/client/mdm-integration#verifying-enforcement).
+
+### What this does and does not do
+
+Every device in `Remote Workers` routes its internet traffic through the exit node, and no user can select, deselect or switch exit nodes on the device.
+
+It does not make the tunnel itself mandatory. A user can still disconnect NetBird with `netbird down`, and a user with administrator rights can stop or remove the service; NetBird has no always-on or kill-switch mode. Enforce that with the operating system: give users standard accounts, manage the NetBird service with your MDM, and design your policies so that disconnecting from NetBird costs users access to company resources. The `disableUpdateSettings` and `disableProfiles` keys close the other ways to reconfigure the client or switch to an unmanaged profile; see [Lock the client app](/client/mdm-integration#lock-the-client-app).

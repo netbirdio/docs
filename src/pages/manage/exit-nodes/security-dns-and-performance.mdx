@@ -1,0 +1,64 @@
+import {Note, Warning} from "@/components/mdx"
+
+export const description =
+    'Limit what an exit node exposes, prevent DNS leaks, route IPv6 through exit nodes, and know what throughput to expect.'
+
+# Exit Node Security, DNS and Performance
+
+Read this page before you put an exit node into production. It covers what an exit node exposes besides the internet, how to keep DNS inside the tunnel, how IPv6 is handled, and what throughput to expect.
+
+## Limit what an exit node exposes
+
+An exit node's peers masquerade the traffic they forward, so it reaches the internet from their public IP. Masquerade is always on for exit nodes.
+
+<Warning>
+    An exit node's default route (`0.0.0.0/0`) matches all traffic, not only traffic to the internet. Peers that use the exit node can reach any network its peers can reach, including their local LAN.
+</Warning>
+
+Limit this in one or both of these ways:
+
+- Turn on **Block LAN access** for each exit node peer, in the peer's settings or with `netbird up --block-lan-access`. It blocks forwarded traffic to the peer's local networks. It also breaks site-to-site or LAN routes served by the same peer, so use it only on peers that do nothing but serve the exit node. It does not block networks that are reachable through the peer's upstream gateway.
+- Run the exit node's peers in an isolated segment, such as a DMZ or a dedicated VLAN, that can reach only the internet. This enforces the restriction outside the peer and also covers upstream networks.
+
+Both assume the exit node does nothing else. If users also need resources on that site's LAN, serve them from a separate routing peer with a [Network](/manage/networks) and scoped policies, not through the exit node. For a complete design, see [Selective internal access behind an exit node](/manage/exit-nodes/deployment-patterns#selective-internal-access-behind-an-exit-node).
+
+You can also narrow what goes through the exit node with the policy itself: a policy for TCP port 443 only lets peers reach HTTPS sites through the exit node and blocks other traffic at the exit node.
+
+## DNS
+
+Add a [nameserver](/manage/dns/nameserver-groups) with the match domain set to **All domains** for the groups that use the exit node. Without it, devices keep sending DNS queries to their local resolver outside the tunnel, which reveals their location even while all other traffic goes through the exit node. The device's local DNS server may also not be reachable from the exit node.
+
+## IPv6
+
+<Note>
+    IPv6 through an exit node requires NetBird v0.71.0 or later on the exit node's peers and on the clients.
+</Note>
+
+When [IPv6](/manage/settings/ipv6) is enabled in your account and a peer supports it, the management server adds a `::/0` route next to the `0.0.0.0/0` route, so both IPv4 and IPv6 internet traffic go through the exit node. No other configuration is needed.
+
+For peers without IPv6, such as older clients or accounts with IPv6 turned off, IPv6 traffic is blocked at the tunnel interface so that it does not leak around the exit node. To turn IPv6 off on a single client, run:
+
+```bash
+netbird up --disable-ipv6
+```
+
+## Performance
+
+An exit node carries each device's entire internet traffic through a single WireGuard tunnel, and one tunnel is processed largely on one CPU core of the exit node's peer. This caps each device's throughput at single-tunnel speed: typically a few Gbps on a modern server CPU with Linux kernel WireGuard. The exact figure depends on the peer's per-core speed, the tunnel MTU and the traffic direction (see the [benchmark assumptions](/manage/networks/sizing-routing-peers#per-peer-capacity-reference)), but it does not grow with parallel streams.
+
+Because the cap is fixed, what you notice depends on your internet line:
+
+- On links up to about 1 Gbps, an exit node usually costs little or no throughput.
+- On multi-gigabit links, throughput through the exit node tops out at the tunnel cap, so a large drop against a 5 or 10 Gbps line is expected, not a misconfiguration.
+
+Adding CPU cores to the exit node's peer or running more parallel streams does not raise a single device's ceiling, because the tunnel still runs on one core. Faster cores do, so for fast individual clients pick hardware with the best single-core performance. More cores and more peers raise the total capacity across many devices; see [Sizing Routing Peers](/manage/networks/sizing-routing-peers#per-peer-capacity-reference).
+
+Your download through an exit node is also limited by the upload bandwidth of the exit node's peer, so a peer on a slow connection slows down everyone who uses it.
+
+If throughput is well below a few Gbps, check these before resizing:
+
+- **Relayed connection.** Run `netbird status -d` on the device and check that the connection to the exit node's peer is P2P. Relayed traffic is much slower than a direct connection.
+- **Userspace WireGuard.** Devices on Windows and macOS, and peers in [userspace mode](/manage/networks/sizing-routing-peers#userspace-mode), are well below kernel-mode speed.
+- **Peer limits.** If the connection is P2P and both ends use kernel WireGuard, check the peer's CPU load, the tunnel MTU and the traffic direction against [Tuning for more throughput](/manage/networks/sizing-routing-peers#tuning-for-more-throughput).
+
+For more, see [Troubleshooting performance](/help/troubleshooting-performance).

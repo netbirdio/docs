@@ -1,0 +1,131 @@
+import {Note, Warning} from "@/components/mdx"
+
+export const description =
+    'Common exit node designs: regional exit nodes, switching the exit node on by country or office network, and combining an exit node with access to selected internal resources.'
+
+# Exit Node Deployment Patterns
+
+The basic setup, one exit node with a policy from one group, covers many teams. This page covers designs that go further. Each one builds on [Create and Manage Exit Nodes](/manage/exit-nodes/create-and-manage).
+
+## Regional exit nodes
+
+With a single exit location, every user's traffic travels to that location first: a user in Florida whose exit node is in California sends all internet traffic across the country and back. If your users are spread across regions, let each device exit near itself.
+
+Add one peer per region to the **same exit node** and give them the **same metric**. When metrics are equal, each device prefers a peer it has a direct connection to, and among those the one with the lowest latency, which in practice is the nearest. With different metrics, all devices use the lowest metric peer and the others only take over when it fails.
+
+The example uses an exit node called `US Egress` with two peers, `us-east-egress-01` and `us-west-egress-01`, and users on both coasts in the `Remote Workers` group.
+
+### 1. Deploy a peer per region
+
+Install NetBird on one always-on machine in each region, for example a VPS in each cloud region. Each peer egresses from its own public IP.
+
+### 2. Add both peers to one exit node with equal metrics
+
+Create the exit node and add both peers on the **Peers** tab. The second peer gets metric 200 by default; change it to 100, the same as the first. To add a region to an existing exit node, click **Add** in its **High Availability** column.
+
+Do not create a separate exit node per region. Metrics and nearest-peer selection only work between the peers of one exit node. Separate exit nodes appear as independent choices in the client, and with Auto Apply on, the client turns on only the one whose name comes first alphabetically, regardless of latency or whether its peers are online. See [One automatic exit node per device](/manage/exit-nodes/auto-apply-and-client-selection#one-automatic-exit-node-per-device).
+
+### 3. Allow the users
+
+Add a policy from `Remote Workers` to the exit node. Every device in the group sends its internet traffic through whichever peer it picks.
+
+### 4. Verify
+
+On an east coast device, run `netbird status -d`: the peer it routes through is listed with the exit node's network. Compare the device's public IP, for example from `curl ifconfig.me`, with the public IP of `us-east-egress-01`. A west coast device shows `us-west-egress-01`.
+
+### What this does and does not do
+
+Each device uses its nearest peer and fails over to the other when it becomes unreachable. This is not load balancing: traffic is not spread evenly across the peers, and a device is not guaranteed to land on a specific peer. See [How a peer picks a routing peer](/manage/networks/how-routing-peers-work#how-a-peer-picks-a-routing-peer).
+
+If a rule must always hold, such as users in one team always exiting in one country, create separate exit nodes with separate source groups, or use posture checks as in [Location-based exit nodes](#location-based-exit-nodes). Add every peer's public IP to any allowlist that relies on the egress IP.
+
+Traffic to your own sites is not affected: routes to specific internal ranges are more specific than `0.0.0.0/0`, so devices reach those resources through their routing peers whichever exit node carries their internet traffic.
+
+## Location-based exit nodes
+
+Some compliance setups require a device's location to decide whether its internet traffic goes through the exit node. A common example: company laptops must send all internet traffic through the corporate exit node while traveling abroad, and use their own connection at home.
+
+Attach a [Country and Region posture check](/manage/access-control/posture-checks#country-and-region) to the exit node's policy. A source peer that fails the check does not receive the exit node: its internet traffic uses its own connection, and all other NetBird resources keep working. A peer that passes the check receives the exit node and, with Auto Apply on, starts using it. When a peer's result changes, connected peers pick up the change within about a minute without reconnecting, and every peer is checked again when it reconnects.
+
+The example sends the internet traffic of laptops in `Remote Workers` through `US Egress` whenever they are outside the United States.
+
+### 1. Create the posture check
+
+Go to **Access Control** > **Posture Checks**, click **Add Posture Check** and select **Country and Region**. On the **Block** tab, add the United States, and save the check as `Outside the US`.
+
+Peers in a blocked country fail the check, so they do not receive the exit node. Peers anywhere else pass it. NetBird determines a peer's location from the public IP it uses to reach the management service, with MaxMind's GeoLite2 City database, and shows it as country and city on the peer. Self-hosted deployments need the database configured; see [Geolocation Database](/selfhosted/maintenance/geo-support).
+
+### 2. Attach it to the exit node's policy
+
+Edit the exit node, open the **Access Control** tab and edit its policy, or create the policy if it has none. On the policy's **Posture Checks** tab, select **Browse Checks** and attach `Outside the US`. Keep **Auto Apply** on for the exit node so that it turns on by itself whenever a peer receives it.
+
+This must be the only policy that gives `Remote Workers` access to this exit node. If another policy for the exit node includes the same peers without the check, they receive the exit node through it, and the posture check has no effect.
+
+Also add a DNS server for all domains, as described in [DNS](/manage/exit-nodes/security-dns-and-performance#dns). Otherwise devices keep sending DNS queries to their local resolver outside the tunnel and reveal their location even while their other traffic goes through the exit node.
+
+### 3. Verify
+
+On a device outside the US, run `netbird networks ls` and check that `US Egress` is listed and selected, and that its public IP, for example from `curl ifconfig.me`, is the exit node's IP.
+
+On a device in the US, `US Egress` is not listed, the device shows its own public IP, and internet access works. Internal NetBird resources are reachable on both.
+
+### Turn the exit node off in the office
+
+The same design keeps NetBird connected while a laptop is in the office, sends its internet traffic through the office gateway, and turns the exit node back on when the laptop leaves. Use a [Peer Network Range](/manage/access-control/posture-checks#peer-network-range) check with the **Block** action and your office subnet, for example `192.168.1.0/24`, instead of the country check. While the laptop has an address in that range, it does not receive the exit node. When it connects from anywhere else, it receives the exit node again and Auto Apply turns it on.
+
+The check compares the device's local interface addresses, reported when the client connects, and the public IP it connects from. A local interface counts as its whole subnet, so the range must be at least as wide as the netmask the office hands out: `192.168.1.0/24` matches a device on that `/24`, while a `/32` or a `/25` never does. Windows and macOS clients reconnect when the network changes, so they are checked again within seconds of moving. Linux clients are checked again on their next `netbird up` or service restart. Android clients cannot report local ranges; see [Peer Network Range Check on Android](/manage/access-control/posture-checks#peer-network-range-check-on-android). For more on this check, see [Connecting from the Office](/manage/access-control/posture-checks/connecting-from-the-office).
+
+## Selective internal access behind an exit node
+
+An exit node grants more than internet access. Its `0.0.0.0/0` route matches all traffic, so devices that use it can reach any network the exit node's peers can reach, including internal networks you never added as a resource. If users need some internal resources plus a full tunnel, but must not reach everything the site's routers can reach, split the roles across two routing peers:
+
+- Serve the internal resources from a routing peer inside the data center, where resources and policies decide exactly what is reachable.
+- Run the exit node on a host that can reach only the internet, so its route has nothing internal to expose.
+
+The example: devices in `Remote Workers` must reach `10.60.0.0/20` and the host `10.70.5.20`, must not reach `10.90.0.0/20`, and send all internet traffic through the exit node. The data center's routers can reach all three networks.
+
+### 1. Serve the internal resources from the data center
+
+Create a [Network](/manage/networks), for example `datacenter`, with a routing peer inside the data center. Add exactly the resources users need: `10.60.0.0/20` and the host `10.70.5.20`. Allow them with a policy from `Remote Workers` to those resources.
+
+Do not add a resource for `10.90.0.0/20`. NetBird denies by default, so a network that is not a resource gets no route and no firewall rule, and this routing peer cannot take users there.
+
+### 2. Put the exit node where it cannot reach internal networks
+
+Run the exit node's peers on their own hosts in a segment with internet-only egress: a DMZ subnet, a dedicated VLAN, or cloud egress rules that block private ranges. Create the exit node with a policy from `Remote Workers`.
+
+This placement is what enforces the restriction. Traffic to `10.90.0.0/20` still matches the default route and arrives at the exit node, but the host has no path to it, and no NetBird setting can open one.
+
+Two shortcuts do not achieve this:
+
+- **Block LAN access alone is not enough.** It blocks only the networks on the exit node's own interfaces. A network one gateway away, like `10.90.0.0/20` behind the data center router, is still forwarded. See [Limit what an exit node exposes](/manage/exit-nodes/security-dns-and-performance#limit-what-an-exit-node-exposes).
+- **Host firewall rules on the exit node are not reliable.** To keep routing working alongside firewalls such as ufw or firewalld, NetBird inserts allow rules for its own interface at the top of the host's forward chains, including chains created after it starts, so filtering added there does not apply to tunneled traffic. Restrict the host at the network layer instead: an upstream ACL, the VLAN, or cloud egress rules.
+
+The two allowed resources are not affected: their routes are more specific than `0.0.0.0/0`, so devices reach them through the data center routing peer whichever exit node carries their internet traffic.
+
+### 3. Turn on Block LAN access on the exit node's peers
+
+With the segment doing the real work, turn on **Block LAN access** in the settings of each exit node peer as an extra guard for the one network the segment cannot remove: the peer's own subnet. Since these peers serve no LAN resources, it costs nothing.
+
+If you set it from the CLI on a peer that is already connected, disconnect first. On a connected peer, `netbird up --block-lan-access` reports `Already connected` and does not apply the flag:
+
+```bash
+netbird down
+netbird up --block-lan-access
+```
+
+### 4. Verify
+
+Test the property the design relies on, from the exit node's host: try to reach an address in `10.90.0.0/20`, for example with `curl --max-time 5 10.90.0.10` or a ping. If the host can reach it, tunneled devices can too, and the segment's egress rules need fixing first.
+
+Then check from a device in `Remote Workers`:
+
+- A host in `10.60.0.0/20` and the host `10.70.5.20` respond.
+- Connections to `10.90.0.0/20` fail. Depending on how the segment blocks egress, they time out, are rejected or report an unreachable route; any of these is correct.
+- The device's public IP, for example from `curl ifconfig.me`, matches the exit node's public IP.
+
+### What this does and does not do
+
+Users reach exactly the two internal resources and have a full tunnel, and the blocked network stays unreachable even though traffic to it arrives at the exit node. The restriction comes from where the exit node runs, so no dashboard change or client setting can open it.
+
+It does not restrict what the data center routing peer can reach: its host can reach `10.90.0.0/20`, and only its resources and policies keep users out. Keep those to exact prefixes and hosts, and treat each new resource on that peer as an access decision.
