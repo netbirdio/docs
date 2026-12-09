@@ -45,7 +45,7 @@ In both cases the **routing peer** resolves the name.
 | Who can reach it | Anyone who passes the authentication you set | Only peers in the service's access groups |
 | Client on the visitor's device | Not needed | NetBird client required |
 | Proxy | NetBird Cloud shared cluster, or your own | Your own cluster with the **Private** feature |
-| Address | A free domain or a [custom domain](/manage/reverse-proxy/custom-domains) | A subdomain of your cluster's domain |
+| Address | On a free domain, a [custom domain](/manage/reverse-proxy/custom-domains), or your cluster's domain | Your cluster's domain or a subdomain of it, or a custom domain verified on that cluster |
 
 NetBird Cloud's shared clusters do not offer NetBird-only services. On
 NetBird Cloud that path needs a
@@ -98,20 +98,31 @@ The proxy never looks the name up itself. It hands
 resolves it with its own DNS settings. The account setting
 [Routing Peer DNS Resolution](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)
 does not change this: the routing peer resolves a service's target with the
-setting on or off. Run a lookup on `home-router`:
+setting on or off. Run a lookup on `home-router`, with the command for its
+operating system. On macOS and Windows, use the command for that system
+below, not `nslookup`, which can miss the DNS settings NetBird applies
+there and report a failure for a name that resolves.
 
 ```bash
+# Linux
 nslookup wiki.home.internal
+
+# macOS
+dscacheutil -q host -a name wiki.home.internal
+
+# Windows (PowerShell)
+Resolve-DnsName wiki.home.internal
 ```
 
-The answer must be the app's address on the home network.
+The answer must be the app's address on the home network. If it is, skip
+the rest of this step and go to Use Case A or Use Case B.
 
-If the name does not resolve there, check your NetBird nameservers first.
-A **primary** nameserver (one with no match domains) that is
-distributed to the routing peer's group takes over all of the routing
-peer's lookups, so
-the routing peer asks that nameserver about `home.internal` instead of your
-home DNS server. Add a nameserver for the internal zone:
+If the lookup on `home-router` fails, check your NetBird nameservers. A
+**primary** nameserver (one with no match domains) that is distributed to
+the routing peer's group receives the routing peer's lookups in place of
+your home DNS server. If that nameserver cannot answer `home.internal`, the
+lookup fails. In that case, add a nameserver with a match domain for the
+internal zone:
 
 1. Go to **Networking → DNS → Nameservers** and add a nameserver that points
    to your home DNS server.
@@ -131,16 +142,21 @@ as the target.
 1. Go to **Networking → Reverse Proxy → Services** and click **Add Service**.
    Keep the service mode **HTTP**.
 2. Enter the subdomain `wiki` and pick a base domain: a domain
-   tagged **Free**, or a custom domain you have verified.
+   tagged **Free**, a custom domain you have verified, or the domain of your
+   own cluster, tagged **Account**. A public service on your own cluster
+   needs the public DNS records and certificates that the
+   [Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy) guide
+   sets up.
 3. Click **Add Target**, open the **Resources** tab, and select
    `wiki.home.internal`. The host field fills in with the
    resource's name.
 4. Set the target **port** to `8080`. The field shows `80` until you
    change it.
 5. On the **Authentication** tab, enable **SSO**. Visitors must then sign
-   in through your identity provider. Any user in your organization who
-   signs in gets through, unless you select groups: then only their members
-   do. See
+   in through your identity provider. A user gets through only if they
+   are a user in your NetBird account who is neither blocked nor pending
+   approval. If you select groups for SSO, the user must also be in one of
+   them. See
    [Authentication](/manage/reverse-proxy/authentication) for the other
    methods.
 6. Click **Add Service** and wait for the status `active`.
@@ -164,9 +180,9 @@ Bring Your Own Proxy guide:
   NetBird-only services needs no public DNS records and no inbound port.
   Peers in the access groups resolve the service's name through NetBird
   DNS, and without public records nobody else can resolve it. If the
-  cluster has public records, for example because it also serves public
-  URLs, anyone can resolve the name, but the proxy answers `403 Forbidden`
-  to requests that do not come from a peer in the access groups.
+  cluster's domain has public DNS records, for example because it also
+  serves public URLs, anyone can resolve the name, but a request from
+  a device without NetBird gets `404`.
 
 With the cluster online (its domain in this example is `apps.example.com`):
 
@@ -200,26 +216,31 @@ curl -v https://wiki.apps.example.com/
 ```
 
 The request returns the app. A peer outside the access groups, or a device
-without NetBird, cannot reach it: on a cluster without public DNS records
-the name does not resolve for them, and on a cluster with public records
-the request returns `403 Forbidden`.
+without NetBird, does not get the app. NetBird DNS gives the service's name
+only to peers in the access groups. A request that reaches the proxy
+anyway, for example through public DNS records, gets `404`. The exception
+is a peer in the access groups of another NetBird-only service on the same
+cluster: it gets `403`.
 
 ## What About a `.local` Name?
 
 - **As the target.** A resource such as `wiki.local` works as a
   target the same way as any other internal name, as long as the routing
-  peer resolves it through a DNS server. If a primary nameserver is
-  distributed to the routing peer, add the nameserver from Step 2 with
-  `local` as the match domain.
+  peer resolves it through a DNS server. Run the Step 2 lookup for
+  `wiki.local`. If it fails and you added the nameserver in Step 2, add
+  `local` to its match domains, next to `home.internal`. If you did not add
+  one, add it now: a nameserver that points to your home DNS server, with
+  the match domain `local`, distributed to the routing peer's group.
 - **As the public URL.** A `.local` name cannot be verified as a custom
   domain, because verification looks up a public CNAME record. Use a free
   domain or a domain you own.
-- **As the NetBird-only URL.** The service's address is always a subdomain
-  of the cluster's domain, or that domain itself. A `.local` address is
-  therefore only possible on a cluster whose own domain ends in `.local`,
+- **As the NetBird-only URL.** A NetBird-only URL is on the cluster's
+  domain, a subdomain of it, or a custom domain verified on that cluster. A `.local` address is therefore only possible on a cluster whose
+  own domain ends in `.local`,
   with a certificate from your own certificate authority that every device
-  trusts. Prefer a subdomain of a domain you own: it can carry a publicly trusted certificate, and
-  operating systems reserve `.local` for multicast DNS.
+  trusts. Prefer a subdomain of a domain you own: it can carry a publicly
+  trusted certificate, and operating systems reserve `.local` for multicast
+  DNS.
 
 ## What the App Sees
 
@@ -262,10 +283,11 @@ they work again when it reconnects.
 
 - `wiki.home.internal` is a **domain resource** in a network whose
   routing peer is `home-router`. No access policy is involved.
-- `home-router` resolves the name. If a NetBird primary nameserver is
-  distributed to it, add a match-domain nameserver for `home.internal`.
-- A service on a **free or custom domain** with **SSO** gives the public
-  URL.
+- `home-router` resolves the name. If its lookup succeeds, nothing more is
+  needed. If it fails and a NetBird primary nameserver is distributed to
+  `home-router`, add a nameserver with the match domain `home.internal`.
+- A service with **SSO** on a free domain, a custom domain or your
+  cluster's domain gives the public URL.
 - A service on **your cluster with the Private feature** and
   **NetBird-Only Access** gives a URL that only peers in the access groups
   can reach.
