@@ -18,7 +18,7 @@ the same app:
 - **Public URL.** Anyone you allow can open the app in a browser, with no
   NetBird client on their device.
 - **NetBird-only URL.** The app gets an HTTPS address that only peers in the
-  groups you choose can resolve and reach.
+  service's access groups can reach.
 
 The example throughout is an internal wiki running at
 `wiki.home.internal` on port `8080`, on a home network with one routing
@@ -46,7 +46,6 @@ In both cases the **routing peer** resolves the name.
 | Client on the visitor's device | Not needed | NetBird client required |
 | Proxy | NetBird Cloud shared cluster, or your own | Your own cluster with the **Private** feature |
 | Address | A free domain or a [custom domain](/manage/reverse-proxy/custom-domains) | A subdomain of your cluster's domain |
-| Name resolves on the public internet | Yes | No |
 
 NetBird Cloud's shared clusters do not offer NetBird-only services. On
 NetBird Cloud that path needs a
@@ -164,7 +163,10 @@ Bring Your Own Proxy guide:
 - **DNS records.** A proxy with static certificates that serves only
   NetBird-only services needs no public DNS records and no inbound port.
   Peers in the access groups resolve the service's name through NetBird
-  DNS.
+  DNS, and without public records nobody else can resolve it. If the
+  cluster has public records, for example because it also serves public
+  URLs, anyone can resolve the name, but the proxy answers `403 Forbidden`
+  to requests that do not come from a peer in the access groups.
 
 With the cluster online (its domain in this example is `apps.example.com`):
 
@@ -175,8 +177,8 @@ With the cluster online (its domain in this example is `apps.example.com`):
 3. Click **Add Target**, open the **Resources** tab, select
    `wiki.home.internal`, and set the port to `8080`.
 4. On the **Authentication** tab, click **Add** on the
-   **NetBird-Only Access** row and select the groups whose peers may use the
-   app. The row is greyed out when the selected domain belongs to a cluster
+   **NetBird-Only Access** row and select the access groups: the groups
+   whose peers may use the app. The row is greyed out when the selected domain belongs to a cluster
    without the Private feature.
 5. Click **Add Service** and wait for the status `active`.
 
@@ -197,8 +199,10 @@ wiki loads.
 curl -v https://wiki.apps.example.com/
 ```
 
-The request returns the app. On a peer outside the access groups, or on a device
-without NetBird, the same name does not resolve.
+The request returns the app. A peer outside the access groups, or a device
+without NetBird, cannot reach it: on a cluster without public DNS records
+the name does not resolve for them, and on a cluster with public records
+the request returns `403 Forbidden`.
 
 ## What About a `.local` Name?
 
@@ -227,18 +231,22 @@ without NetBird, the same name does not resolve.
   arrive from the routing peer's address on the home network. If the app
   has a trusted proxies setting, see
   [Backend Service Configuration](/manage/reverse-proxy/service-configuration).
-- **HTTPS backends.** If the app itself serves HTTPS with a self-signed or
-  internal certificate, set the target's protocol to **HTTPS** and enable
-  **Skip TLS Verification** on the target. Without Skip TLS Verification
-  the service answers `502`.
+- **HTTPS backends.** Set the target's protocol to **HTTPS**. The proxy
+  connects with the target's name, here `wiki.home.internal`. A certificate
+  that is valid for that name and issued by an authority the proxy trusts
+  needs no other setting. With any other certificate, such as a self-signed
+  one or one from your own certificate authority, the service answers `502`
+  until you enable **Skip TLS Verification** on the target. With Skip TLS
+  Verification enabled, the proxy no longer checks the app's certificate or
+  its name, so enable it only for a target on a network you trust.
 
 ## Three Mistakes to Avoid
 
 **Reading a `502` as a proxy problem.** If the service answers `502` right
 after you create it, check Step 2 first. A routing peer that cannot resolve
 the internal name produces exactly this, and the match-domain nameserver in
-Step 2 fixes it. An HTTPS app without **Skip TLS Verification** also
-answers `502` (see [What the App Sees](#what-the-app-sees)).
+Step 2 fixes it. An HTTPS app whose certificate the proxy cannot validate
+also answers `502` (see [What the App Sees](#what-the-app-sees)).
 
 **Expecting the service to give peers network access.** Publishing the app
 does not let any peer open `wiki.home.internal:8080` directly, not
@@ -260,7 +268,7 @@ they work again when it reconnects.
   URL.
 - A service on **your cluster with the Private feature** and
   **NetBird-Only Access** gives a URL that only peers in the access groups
-  can resolve.
+  can reach.
 
 ## Related
 
