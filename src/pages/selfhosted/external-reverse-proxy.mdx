@@ -76,38 +76,19 @@ For existing NetBird installations, use the configuration templates in the secti
 
 ## Post-quantum TLS
 
-TLS 1.3 can negotiate hybrid `X25519MLKEM768` key exchange when both the client and the TLS endpoint support it. This protects the TLS connection to your reverse proxy. WireGuard tunnels between peers have a separate key exchange; see [Post-quantum key exchange](/client/post-quantum-key-exchange).
+An attacker who records TLS traffic today could decrypt it later with a quantum computer. TLS 1.3 answers this with `X25519MLKEM768`, a key exchange that combines X25519 with the post-quantum ML-KEM-768. TLS calls a key exchange method a group. This section calls `X25519MLKEM768` the hybrid group, and older methods such as X25519 classical groups.
 
-- **Traefik:** the bundled `traefik:v3.7.18` image negotiates `X25519MLKEM768` with its default TLS settings, and so do `v3.5.0` and `v3.6.0`. `v3.4.0` negotiates only classical groups. Keep Traefik updated using the [dependency upgrade guide](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec).
-- **Caddy:** [Caddy 2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) introduced default support for `x25519mlkem768`. Older installations can still run a pre-2.10 image even if their Compose file uses the floating `caddy` or `caddy:2` tag. Follow [Upgrading legacy Caddy deployments](/selfhosted/maintenance/upgrade#upgrading-legacy-caddy-deployments).
-- **Nginx and Nginx Proxy Manager:** NetBird's Nginx template and Nginx Proxy Manager do not set `ssl_ecdh_curve`, so the result depends on the OpenSSL version Nginx runs with, not on the Nginx version. With OpenSSL 3.5, Nginx negotiates `X25519MLKEM768` by default: the `nginx:1.28` and `nginx:1.29` images, the Nginx package of Debian 13, and Nginx Proxy Manager 2.17.0. With OpenSSL 3.0 or 1.1.1, it negotiates only classical groups: the `nginx:1.26` and `nginx:1.24` images, the Nginx packages of Ubuntu 22.04, Ubuntu 24.04 and Debian 12, and Nginx Proxy Manager 2.11.3. To get the hybrid group on one of those, switch to one of the OpenSSL 3.5 options above, such as the `nginx:1.28` image or the Debian 13 package. Run `nginx -V`, inside the container if Nginx runs in Docker, to see the OpenSSL version.
-- **Other reverse proxies:** support depends on the TLS library, build, and configuration of the component terminating TLS. Verify the endpoint rather than inferring support from the NetBird version.
+The component that terminates TLS for your NetBird domain decides whether the hybrid group is used. That is your reverse proxy, or a CDN or load balancer in front of it, not NetBird. The reverse proxy templates on this page leave key exchange groups at each proxy's defaults, so most deployments need no configuration change: the hybrid group is negotiated when the proxy version supports it and the connecting client (a browser or the NetBird client) offers it. A client that does not offer it still connects with a classical group.
 
-### Custom TLS settings
+What to do:
 
-The NetBird proxy templates leave TLS curve selection at the proxy defaults. Keep those defaults unless you need an explicit restriction. A custom list containing only classical groups excludes ML-KEM even on a proxy that supports it.
+1. [Check the negotiated group](#check-the-negotiated-group).
+2. If it negotiates a classical group, [upgrade the reverse proxy](#proxy-versions-that-negotiate-the-hybrid-group) to a version that supports the hybrid group.
+3. Only if you have set `curvePreferences` (Traefik), `curves` (Caddy) or `ssl_ecdh_curve` (Nginx) yourself, read [Custom TLS settings](#custom-tls-settings) before changing that list.
 
-Before applying the Traefik example below, check that your release recognizes the name `X25519MLKEM768`. [Traefik v3.5.0](https://github.com/traefik/traefik/blob/v3.5.0/pkg/tls/certificate.go#L36-L47) added it, and `v3.6.0` and `v3.7.18` accept it. [Traefik v3.4.0](https://github.com/traefik/traefik/blob/v3.4.0/pkg/tls/certificate.go#L31-L43) does not recognize the name: with it listed, Traefik logs `invalid CurveID in curvePreferences`, and HTTPS stops working on every router that uses that TLS option, because no TLS handshake completes. On v3.4.0, [upgrade Traefik](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec) first.
+This covers the TLS connection to your reverse proxy. WireGuard tunnels between peers have a separate key exchange; see [Post-quantum key exchange](/client/post-quantum-key-exchange).
 
-If you already set `curvePreferences` in a [dynamic TLS option](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/#curve-preferences), include `X25519MLKEM768` in that option:
-
-```yaml
-tls:
-  options:
-    default:
-      curvePreferences:
-        - X25519MLKEM768
-        - X25519
-        - CurveP256
-```
-
-Update the option that applies to your hostname, which may be a named option instead of `default`. [Go 1.24 and later](https://go.dev/doc/go1.24#crypto/tls) ignore curve-list order and use the list to determine which groups are enabled, so the hybrid group does not need to be first.
-
-For Caddy, leave the [`curves` setting](https://caddyserver.com/docs/caddyfile/directives/tls#syntax) unset, or include `x25519mlkem768` if you maintain an explicit list. Add the name only on Caddy 2.10.0 or later: Caddy 2.9.1 rejects it and does not start. TLS 1.3 must also remain enabled.
-
-For Nginx and Nginx Proxy Manager, leave [`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve) unset, or include `X25519MLKEM768` if you maintain an explicit list. To apply a list to every site, set it in the `http` block. In a `server` block, it takes effect only in the port's default server (the one marked `default_server`): a classical-only list in another `server` block does not change the negotiated group. Add the name only when Nginx runs with OpenSSL 3.5. With OpenSSL 3.0 or 1.1.1, Nginx rejects the name and does not start. If Nginx with OpenSSL 3.0 is already running, `nginx -t` and the reload fail and the old configuration keeps serving; Nginx then does not start at the next restart. In Nginx Proxy Manager 2.11.3, saving the name in a proxy host's custom Nginx configuration takes that proxy host offline.
-
-### Verify TLS over TCP
+### Check the negotiated group
 
 Use [OpenSSL 3.5 or later](https://docs.openssl.org/3.5/man1/openssl-s_client/) from a machine that can reach your deployment. Replace `netbird.example.com` with your hostname:
 
@@ -119,9 +100,66 @@ openssl s_client -connect netbird.example.com:443 \
   -tls1_3 -brief </dev/null
 ```
 
-Check that the output has `Verification: OK` and the line `Negotiated TLS1.3 group: X25519MLKEM768`. With a classical group, OpenSSL prints a line such as `Peer Temp Key: X25519, 253 bits` instead. This command uses the client's default group list; adding `-groups X25519MLKEM768` tests whether the endpoint can negotiate that group when it is the only one offered.
+Without `Verification: OK`, the certificate check failed; resolve that first. Then look for one of these lines:
 
-The result applies to this client, endpoint, and TLS-over-TCP handshake. It does not establish what every browser or NetBird client negotiates, or verify HTTP/3 over QUIC. If a load balancer or CDN terminates TLS first, the probe checks that component; its connection to the origin needs separate verification. With TLS passthrough, the backend terminates TLS and determines the negotiated group.
+| Output line | Meaning |
+|---|---|
+| `Negotiated TLS1.3 group: X25519MLKEM768` | The hybrid group was negotiated |
+| `Peer Temp Key: X25519, 253 bits` (or another classical group) | A classical group was negotiated |
+
+The command offers the default groups of `openssl`, which include the hybrid group. To test support directly, add `-groups X25519MLKEM768`: only the hybrid group is offered, and the handshake fails if the endpoint does not support it.
+
+The result holds for `openssl` as the client, this endpoint, and TLS over TCP. It does not show what every browser or NetBird client negotiates, and it does not cover HTTP/3 over QUIC. If a CDN or load balancer terminates TLS first, the command checks that component, and its connection to your reverse proxy needs a separate check. With TLS passthrough, the server behind the proxy terminates TLS and decides the group.
+
+### Proxy versions that negotiate the hybrid group
+
+With default TLS settings:
+
+| Reverse proxy | Negotiates the hybrid group | Classical groups only |
+|---|---|---|
+| Traefik | `v3.5.0`, `v3.6.0`, and `v3.7.18` (the bundled image) | `v3.4.0` |
+| Caddy | [2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) or later | Before 2.10.0 |
+| Nginx | Builds with OpenSSL 3.5: the `nginx:1.28` and `nginx:1.29` images, the Debian 13 package | Builds with OpenSSL 3.0 or 1.1.1: the `nginx:1.26` and `nginx:1.24` images, the Ubuntu 22.04, Ubuntu 24.04 and Debian 12 packages |
+| Nginx Proxy Manager | 2.17.0 | 2.11.3 (the releases in between were not tested) |
+
+- **Traefik:** to upgrade, follow the [dependency upgrade guide](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec).
+- **Caddy:** an older installation can still run a pre-2.10 image even when its Compose file uses the floating `caddy` or `caddy:2` tag. Follow [Upgrading legacy Caddy deployments](/selfhosted/maintenance/upgrade#upgrading-legacy-caddy-deployments).
+- **Nginx:** the OpenSSL version that Nginx runs with decides the result, not the Nginx version: the Debian 13 package is Nginx 1.26 and negotiates the hybrid group, and the `nginx:1.26` image does not. Run `nginx -V` (inside the container if Nginx runs in Docker) to see it. To get the hybrid group, move to a build with OpenSSL 3.5, such as the `nginx:1.28` image or the Debian 13 package.
+- **Other reverse proxies:** support depends on the TLS library, build, and configuration of the component that terminates TLS. Run the check above; the NetBird version does not affect the result.
+
+### Custom TLS settings
+
+Skip this section unless you have set key exchange groups yourself. The templates on this page do not set them, and the proxy defaults are the recommended setting.
+
+If you do keep a list, two rules apply:
+
+- **A list with only classical groups turns the hybrid group off,** even on a proxy version that supports it. Include the hybrid group in the list.
+- **Add the hybrid group only on a proxy version that knows its name.** An older version rejects the name; the last column of the table shows how.
+
+| Reverse proxy | Setting | Name to include | Add it only on | On an older version |
+|---|---|---|---|---|
+| Traefik | [`curvePreferences`](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/#curve-preferences) in a dynamic TLS option | `X25519MLKEM768` | [v3.5.0](https://github.com/traefik/traefik/blob/v3.5.0/pkg/tls/certificate.go#L36-L47) or later | [v3.4.0](https://github.com/traefik/traefik/blob/v3.4.0/pkg/tls/certificate.go#L31-L43) logs `invalid CurveID in curvePreferences`, and no TLS handshake completes on any router that uses that TLS option |
+| Caddy | [`curves`](https://caddyserver.com/docs/caddyfile/directives/tls#syntax) | `x25519mlkem768` | 2.10.0 or later | Caddy 2.9.1 does not start |
+| Nginx | [`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve) | `X25519MLKEM768` | Builds with OpenSSL 3.5 | With OpenSSL 3.0 or 1.1.1, Nginx does not start. If Nginx with OpenSSL 3.0 is already running, `nginx -t` and the reload fail, and the old configuration keeps serving; at the next restart Nginx does not start |
+| Nginx Proxy Manager | `ssl_ecdh_curve` in a proxy host's custom Nginx configuration | `X25519MLKEM768` | No effect in 2.17.1: a list set there did not change the negotiated group | In 2.11.3, saving the name takes that proxy host offline |
+
+**Traefik.** Update the TLS option that applies to your hostname, which may be a named option instead of `default`:
+
+```yaml
+tls:
+  options:
+    default:
+      curvePreferences:
+        - X25519MLKEM768
+        - X25519
+        - CurveP256
+```
+
+Traefik is built with Go, and [Go 1.24 and later](https://go.dev/doc/go1.24#crypto/tls) ignore the order of this list, so the hybrid group does not need to be first.
+
+**Caddy.** Keep TLS 1.3 enabled: with TLS 1.3 turned off, the hybrid group cannot be negotiated.
+
+**Nginx.** To apply a list to every site, set `ssl_ecdh_curve` in the `http` block. In a `server` block it takes effect only in the port's default server (the one marked `default_server`): a classical-only list in another `server` block does not change the negotiated group.
 
 ---
 
