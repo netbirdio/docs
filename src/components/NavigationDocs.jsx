@@ -1040,6 +1040,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/exit-nodes',
                     },
                     {
+                        title: 'Expose an Internal App by Its Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
+                    },
+                    {
                         title: 'Overlapping IPs for Resources',
                         href: '/use-cases/remote-access/overlapping-ips-for-resources',
                     },

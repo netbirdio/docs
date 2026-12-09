@@ -1,0 +1,268 @@
+import { Note, Warning } from '@/components/mdx'
+
+export const description =
+  'Publish an app that only has an internal DNS name, such as wiki.home.internal, through the NetBird Reverse Proxy: either on a public URL or on a URL that only your NetBird peers can reach.'
+
+# Expose an Internal App by Its Internal Domain Name
+
+You run an app at home or in the office, and it has a name that only works
+on that network: `wiki.home.internal`, `git.corp.internal`, or a
+name in `.local`. Nothing outside the network can resolve the name, and the
+machine the app runs on does not have to run NetBird.
+
+This guide shows how to put that app behind the
+[NetBird Reverse Proxy](/manage/reverse-proxy) while keeping the internal
+name as the target. There are two ways to do it, and you can use both for
+the same app:
+
+- **Public URL.** Anyone you allow can open the app in a browser, with no
+  NetBird client on their device.
+- **NetBird-only URL.** The app gets an HTTPS address that only peers in the
+  groups you choose can resolve and reach.
+
+The example throughout is an internal wiki running at
+`wiki.home.internal` on port `8080`, on a home network with one routing
+peer.
+
+## What You'll Achieve
+
+```
+Public URL
+Browser ──► NetBird proxy (shared or your own) ──► tunnel ──► routing peer ──► wiki.home.internal:8080
+(no NetBird)                                               (resolves the name)
+
+NetBird-only URL
+Your peer ──► tunnel ──► your proxy (Private feature) ──► tunnel ──► routing peer ──► wiki.home.internal:8080
+(in an access group)                                                  (resolves the name)
+```
+
+In both cases the **routing peer** resolves the name.
+
+## Which Path Do I Need?
+
+| | Public URL | NetBird-only URL |
+|---|---|---|
+| Who can reach it | Anyone who passes the authentication you set | Only peers in the service's access groups |
+| Client on the visitor's device | Not needed | NetBird client required |
+| Proxy | NetBird Cloud shared cluster, or your own | Your own cluster with the **Private** feature |
+| Address | A free domain or a [custom domain](/manage/reverse-proxy/custom-domains) | A subdomain of your cluster's domain |
+| Name resolves on the public internet | Yes | No |
+
+NetBird Cloud's shared clusters do not offer NetBird-only services. On
+NetBird Cloud that path needs a
+[Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy) cluster.
+
+## When Not to Use This
+
+If every device that needs the app already runs NetBird and you only want
+it reachable, you do not need the reverse proxy. Add the app as a
+[Network resource](/manage/networks) and write an
+[access policy](/manage/access-control) for it. Peers then open
+`http://wiki.home.internal:8080` directly.
+
+Use the reverse proxy when you want an HTTPS address with a certificate, a
+login page in front of the app, or access for people without the NetBird
+client.
+
+## Prerequisites
+
+- A device on the same network as the app that runs the NetBird client and
+  can act as a [routing peer](/manage/networks/how-routing-peers-work). In
+  this guide it is called `home-router`.
+- A DNS server on that network that answers `wiki.home.internal`.
+  The routing peer must resolve the name through it (Step 2 checks this).
+- For the NetBird-only URL: a running
+  [Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy) cluster
+  with the **Private** feature.
+
+## Step 1: Add the App as a Domain Resource
+
+1. In the dashboard, go to **Networking → Network Routing → Networks** and
+   create a network, for example `homelab`.
+2. Add a **resource** with the address `wiki.home.internal`. A
+   resource whose address is a name is a domain resource. Use the exact
+   name, not a wildcard such as `*.home.internal`: a wildcard gives the
+   service no single name to target.
+3. Add `home-router` as the routing peer.
+
+<Note>
+No access policy toward the resource is needed. A reverse proxy service
+reaches its target through the proxy's own connection to the routing peer,
+not through your peer access policies. The network's page can show
+**No Active Policies** while its services work.
+</Note>
+
+## Step 2: Check That the Routing Peer Resolves the Name
+
+The proxy never looks the name up itself. It hands
+`wiki.home.internal` to the routing peer, and the routing peer
+resolves it with its own DNS settings. The account setting
+[Routing Peer DNS Resolution](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)
+does not change this: the routing peer resolves a service's target with the
+setting on or off. Run a lookup on `home-router`:
+
+```bash
+nslookup wiki.home.internal
+```
+
+The answer must be the app's address on the home network.
+
+If the name does not resolve there, check your NetBird nameservers first.
+A **primary** nameserver (one with no match domains) that is
+distributed to the routing peer's group takes over all of the routing
+peer's lookups, so
+the routing peer asks that nameserver about `home.internal` instead of your
+home DNS server. Add a nameserver for the internal zone:
+
+1. Go to **Networking → DNS → Nameservers** and add a nameserver that points
+   to your home DNS server.
+2. Under **Match Domains**, enter `home.internal`.
+3. Under **Distribution Groups**, select the routing peer's group.
+
+Lookups outside `home.internal` still use the primary nameserver. See
+[Internal DNS Servers](/manage/dns/internal-dns-servers#domain-resources-and-routing-peer-dns)
+for the details.
+
+## Use Case A: Public URL
+
+Create the service. You can also start from the network's page: **Expose**
+on the resource's row opens the same dialog with that resource already set
+as the target.
+
+1. Go to **Networking → Reverse Proxy → Services** and click **Add Service**.
+   Keep the service mode **HTTP**.
+2. Enter the subdomain `wiki` and pick a base domain: a domain
+   tagged **Free**, or a custom domain you have verified.
+3. Click **Add Target**, open the **Resources** tab, and select
+   `wiki.home.internal`. The host field fills in with the
+   resource's name.
+4. Set the target **port** to `8080`. The field shows `80` until you
+   change it.
+5. On the **Authentication** tab, enable **SSO**. Visitors must then sign
+   in through your identity provider. Any user in your organization who
+   signs in gets through, unless you select groups: then only their members
+   do. See
+   [Authentication](/manage/reverse-proxy/authentication) for the other
+   methods.
+6. Click **Add Service** and wait for the status `active`.
+
+<Warning>
+A service with no authentication method is open to anyone on the internet
+who has the URL.
+</Warning>
+
+## Use Case B: NetBird-only URL
+
+A cluster gets the **Private** feature when you run your own proxy with
+`NB_PROXY_PRIVATE=true`
+([Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy)). For a
+cluster that serves only NetBird-only services, two things differ from the
+Bring Your Own Proxy guide:
+
+- **Certificates.** Run the proxy with static certificates as described in
+  [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound).
+- **DNS records.** A proxy with static certificates that serves only
+  NetBird-only services needs no public DNS records and no inbound port.
+  Peers in the access groups resolve the service's name through NetBird
+  DNS.
+
+With the cluster online (its domain in this example is `apps.example.com`):
+
+1. Go to **Networking → Reverse Proxy → Services** and click **Add Service**.
+   Keep the service mode **HTTP**.
+2. Enter the subdomain `wiki` and pick your cluster's domain, tagged
+   **Account**.
+3. Click **Add Target**, open the **Resources** tab, select
+   `wiki.home.internal`, and set the port to `8080`.
+4. On the **Authentication** tab, click **Add** on the
+   **NetBird-Only Access** row and select the groups whose peers may use the
+   app. The row is greyed out when the selected domain belongs to a cluster
+   without the Private feature.
+5. Click **Add Service** and wait for the status `active`.
+
+Once NetBird-Only Access is enabled, the other authentication methods
+disappear from the tab: the service is one or the other. To offer both a
+public and a NetBird-only URL, create two services that target the same
+resource.
+
+## Step 3: Verify Either URL
+
+**Public URL.** Open `https://wiki.<your-base-domain>` in a browser
+on a device without NetBird. You are asked to sign in, and then the
+wiki loads.
+
+**NetBird-only URL.** On a peer in one of the access groups:
+
+```bash
+curl -v https://wiki.apps.example.com/
+```
+
+The request returns the app. On a peer outside the access groups, or on a device
+without NetBird, the same name does not resolve.
+
+## What About a `.local` Name?
+
+- **As the target.** A resource such as `wiki.local` works as a
+  target the same way as any other internal name, as long as the routing
+  peer resolves it through a DNS server. If a primary nameserver is
+  distributed to the routing peer, add the nameserver from Step 2 with
+  `local` as the match domain.
+- **As the public URL.** A `.local` name cannot be verified as a custom
+  domain, because verification looks up a public CNAME record. Use a free
+  domain or a domain you own.
+- **As the NetBird-only URL.** The service's address is always a subdomain
+  of the cluster's domain, or that domain itself. A `.local` address is
+  therefore only possible on a cluster whose own domain ends in `.local`,
+  with a certificate from your own certificate authority that every device
+  trusts. Prefer a subdomain of a domain you own: it can carry a publicly trusted certificate, and
+  operating systems reserve `.local` for multicast DNS.
+
+## What the App Sees
+
+- **Host header.** By default the app receives the internal name and port
+  as `Host`, here `wiki.home.internal:8080`. If the app needs the
+  address the visitor typed, enable **Pass Host Header** on the service's
+  **Advanced Settings** tab.
+- **Source address.** With masquerade enabled on the routing peer, requests
+  arrive from the routing peer's address on the home network. If the app
+  has a trusted proxies setting, see
+  [Backend Service Configuration](/manage/reverse-proxy/service-configuration).
+- **HTTPS backends.** If the app itself serves HTTPS with a self-signed or
+  internal certificate, set the target's protocol to **HTTPS** and enable
+  **Skip TLS Verification** on the target. Without Skip TLS Verification
+  the service answers `502`.
+
+## Three Mistakes to Avoid
+
+**Reading a `502` as a proxy problem.** If the service answers `502` right
+after you create it, check Step 2 first. A routing peer that cannot resolve
+the internal name produces exactly this, and the match-domain nameserver in
+Step 2 fixes it. An HTTPS app without **Skip TLS Verification** also
+answers `502` (see [What the App Sees](#what-the-app-sees)).
+
+**Expecting the service to give peers network access.** Publishing the app
+does not let any peer open `wiki.home.internal:8080` directly, not
+even peers in the access groups. They reach the app through the service's
+URL only. Direct access still needs an
+[access policy](/manage/access-control) to the resource.
+
+**Forgetting that the routing peer is in the path.** Every request goes
+through `home-router`. While it is offline, both URLs stop working, and
+they work again when it reconnects.
+
+## Summary
+
+- `wiki.home.internal` is a **domain resource** in a network whose
+  routing peer is `home-router`. No access policy is involved.
+- `home-router` resolves the name. If a NetBird primary nameserver is
+  distributed to it, add a match-domain nameserver for `home.internal`.
+- A service on a **free or custom domain** with **SSO** gives the public
+  URL.
+- A service on **your cluster with the Private feature** and
+  **NetBird-Only Access** gives a URL that only peers in the access groups
+  can resolve.
+
+## Related
+
+- [Access Home Devices](/use-cases/remote-access/access-home-devices):
+  reach home devices from your own peers without the reverse proxy.
