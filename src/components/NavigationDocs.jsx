@@ -1040,16 +1040,16 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/exit-nodes',
                     },
                     {
-                        title: 'Expose an Internal App by Its Domain Name',
-                        href: '/use-cases/remote-access/expose-internal-domain',
-                    },
-                    {
                         title: 'Overlapping IPs for Resources',
                         href: '/use-cases/remote-access/overlapping-ips-for-resources',
                     },
                     {
                         title: 'Reach Services on the Routing Peer',
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+                    },
+                    {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
                     },
                     {
                         title: 'Site-to-Site',
