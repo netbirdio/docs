@@ -673,6 +673,10 @@ export const docsNavigation = [
                         title: 'Grafana Dashboard',
                         href: '/selfhosted/enterprise/grafana-dashboard',
                     },
+                    {
+                        title: 'Integrations with Private Endpoints',
+                        href: '/selfhosted/enterprise/private-destinations',
+                    },
                 ],
             },
             {
