@@ -48,7 +48,7 @@ The Docker Compose file defines all NetBird services, their dependencies, networ
 | `netbird-server` | `netbirdio/netbird-server` | 80, 3478/udp | 8081:80, 3478:3478/udp | Combined server that includes management, signal, relay, and embedded STUN in a single container. Configured via `config.yaml`. |
 
 <Note>
-**Internal vs External ports**: Internal ports are what services listen on inside their containers. External (Exposed) ports show the host-to-container mapping used when running without the built-in Traefik (e.g., with Nginx or other reverse proxies). When using the default Traefik deployment, only Traefik exposes ports externally.
+**Internal vs External ports**: Internal ports are what services listen on inside their containers. External (Exposed) ports show the host-to-container mapping used when running without the built-in Traefik (e.g., with Nginx or other reverse proxies). When using the default Traefik deployment, Traefik exposes ports externally and `netbird-server` also publishes `3478/udp` for STUN.
 </Note>
 
 <Note>
@@ -212,7 +212,7 @@ The STUN port (3478/udp) must always be exposed publicly, regardless of reverse 
 
 | Volume | Mount Point | Purpose |
 |--------|-------------|---------|
-| `netbird_data` | `/var/lib/netbird` | Stores the management database (SQLite by default), encryption keys, and persistent state. Back up this volume regularly to preserve your accounts, peers, policies, and setup keys. |
+| `netbird_data` | `/var/lib/netbird` | Stores the management database (SQLite by default) and persistent state. Back up this volume regularly to preserve your accounts, peers, policies, and setup keys. The database encryption key is in `config.yaml` (or `NB_STORE_ENCRYPTION_KEY`), not in this volume, so back it up along with the volume. |
 | `netbird_traefik_letsencrypt` | `/letsencrypt` | Stores Traefik's Let's Encrypt TLS certificates. Only used when deploying with the built-in Traefik reverse proxy (option 0). Preserve this volume to maintain TLS certificates across restarts. |
 
 ---
@@ -231,7 +231,7 @@ See an example `config.yaml` file in the [NetBird GitHub repository](https://git
 
 <Properties>
   <Property name="server.listenAddress" type="string">
-    The address and port the combined server listens on inside the container. Default: `:80`. TLS is handled by the reverse proxy.
+    The address and port the combined server listens on inside the container. Default: `:443`. The setup script sets it to `:80`. TLS is handled by the reverse proxy.
   </Property>
   <Property name="server.exposedAddress" type="string">
     The public-facing URL where peers connect to the server. Format: `https://hostname:port`. This address is distributed to peers and must be reachable from all clients.
@@ -243,7 +243,7 @@ See an example `config.yaml` file in the [NetBird GitHub repository](https://git
     Port to expose Prometheus metrics endpoint. Default: `9090`. Metrics are available at `/metrics` for monitoring.
   </Property>
   <Property name="server.healthcheckAddress" type="string">
-    Address for health check endpoint. Default: `:9000`. Exposes `/health` for container orchestration and load balancer health probes.
+    Address for health check endpoint. Default: `:9000`. On the combined server, `/health` returns `503` even when the server is working because it checks relay listeners that the combined server does not start, so it is not usable for container orchestration or load balancer health probes.
   </Property>
   <Property name="server.logLevel" type="string">
     Controls log verbosity. Options: `debug`, `info`, `warn`, `error`. Default: `info`. Use `debug` for troubleshooting connection issues.
@@ -286,7 +286,7 @@ Configures the built-in identity provider (embedded IdP) that handles user authe
     Email address for the initial admin user. Optional. When set together with `owner.password`, the server creates this user on first startup with admin privileges.
   </Property>
   <Property name="server.auth.owner.password" type="string">
-    Password for the initial admin user. Optional. Used together with `owner.email` to bootstrap the first admin account on initial deployment.
+    Bcrypt hash of the password for the initial admin user, not the plain password. With a plain password the owner cannot log in. Optional. Used together with `owner.email` to bootstrap the first admin account on initial deployment.
   </Property>
   <Property name="server.auth.mfaSessionMaxLifetime" type="string">
     Maximum MFA session duration from creation. After this time, local users must re-authenticate with TOTP regardless of activity. Default: `"24h"`. Only applicable when [local MFA](/selfhosted/identity-providers/enable-local-mfa) is enabled.
@@ -341,7 +341,7 @@ Configures the database backend for storing all NetBird management data includin
     Connection string for the `postgres` engine. Example: `host=localhost user=netbird password=secret dbname=netbird port=5432`. Alternatively, use the `NETBIRD_STORE_ENGINE_POSTGRES_DSN` environment variable. SQLite does not require a DSN.
   </Property>
   <Property name="server.store.encryptionKey" type="string">
-    base64 string of a 32-byte (256-bit) encryption key for sensitive data at rest. Used to encrypt setup keys, API tokens, and other secrets stored in the database. Auto-generated by the setup script. From NetBird v0.83.0, the `NB_STORE_ENCRYPTION_KEY` environment variable on the `netbird-server` container overrides this field when it is set and not empty. See [Keeping secrets out of the config file](#keeping-secrets-out-of-the-config-file).
+    base64 string of a 32-byte (256-bit) encryption key for sensitive data at rest. Used to encrypt user emails and names, user invites, reverse proxy session keys, and Agent Network provider API keys stored in the database (setup keys and API tokens are stored as hashes instead). Auto-generated by the setup script. From NetBird v0.83.0, the `NB_STORE_ENCRYPTION_KEY` environment variable on the `netbird-server` container overrides this field when it is set and not empty. See [Keeping secrets out of the config file](#keeping-secrets-out-of-the-config-file).
   </Property>
 </Properties>
 
@@ -367,7 +367,7 @@ For PostgreSQL, set the connection string via the `server.store.dsn` field in `c
 See [Management Postgres Store](/selfhosted/maintenance/postgres-store) for detailed PostgreSQL setup.
 
 <Warning>
-Keep the encryption key secure and backed up, whether it is in `server.store.encryptionKey` or in `NB_STORE_ENCRYPTION_KEY`. This key encrypts sensitive data in your database, including setup keys and API tokens. Losing this key means losing access to encrypted data, and you will need to regenerate all setup keys and API tokens.
+Keep the encryption key secure and backed up, whether it is in `server.store.encryptionKey` or in `NB_STORE_ENCRYPTION_KEY`. This key encrypts sensitive data in your database, including user emails and names, user invites, reverse proxy session keys, and Agent Network provider API keys. Losing this key means losing access to encrypted data, and nobody can use the dashboard or an API token until you restore the original key from a backup.
 </Warning>
 
 ### Activity Events Store Settings
@@ -623,7 +623,7 @@ netbird-server:
 When running behind your own reverse proxy (Nginx, Caddy, Nginx Proxy Manager, etc.) instead of the built-in Traefik:
 
 1. Set `LETSENCRYPT_DOMAIN=none` in `dashboard.env`
-2. Use the exposed-ports variant of `docker-compose.yml` (the setup script generates this automatically for options 1-4)
+2. Use the exposed-ports variant of `docker-compose.yml` (the setup script generates this automatically for options 2-5)
 3. Configure your reverse proxy to route traffic to the correct containers and ports:
    - Dashboard: `127.0.0.1:8080` (HTTP)
    - NetBird Server: `127.0.0.1:8081` (HTTP), with gRPC paths using h2c (HTTP/2 cleartext)
@@ -648,6 +648,7 @@ server:
       proto: "udp"
 
   # Optional: Use external relay servers
+  # Setting relays also turns off the built-in STUN server, so set stuns too
   relays:
     addresses:
       - "rels://relay.example.com:443"
