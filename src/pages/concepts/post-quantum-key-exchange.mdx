@@ -4,7 +4,15 @@ export const description = 'How NetBird makes WireGuard tunnels quantum-resistan
 
 # How Post-Quantum Key Exchange Works in NetBird
 
-Encrypting communication between two devices typically starts with a key exchange, i.e., a way to agree on a secret key between two parties. The classical key exchange algorithms such as X25519 are secure against ordinary computers, but they could theoretically be broken with a large enough quantum computer. The rise of AI-assisted research may also expose vulnerabilities in the underlying mathematics. The post-quantum algorithms such as ML-KEM are based on algorithms that are harder to solve.
+<Note>
+    **In short:** As of NetBird client v0.85.0, the WireGuard tunnel between two peers that both have ML-KEM turned on
+    is post-quantum secure. The connections from the client to Management, Signal and Relay are also post-quantum
+    secure using hybrid TLS since v0.60.3. See [what is protected and what is not](#what-is-protected-and-what-is-not).
+    ML-KEM is experimental and off by default, see [enable quantum resistance](/client/post-quantum-key-exchange) to
+    turn it on.
+</Note>
+
+Encrypting communication between two devices typically starts with a key exchange, i.e., a way to agree on a secret key between two parties. The classical key exchange algorithms such as X25519 are secure against ordinary computers, but they could theoretically be broken with a large enough quantum computer. The rise of AI-assisted research may also expose vulnerabilities in the underlying mathematics. Post-quantum algorithms such as ML-KEM rely on mathematical problems that have no known fast quantum attack.
 
 Because post-quantum methods are newer, they are commonly used in combination with classical key exchanges in a hybrid key exchange, to get the highest security available.
 
@@ -32,7 +40,7 @@ flowchart LR
 
 The WireGuard tunnel between two peers starts with a handshake. During the handshake, the two peers send each other messages to establish their identity, and agree on a secret key over the network. This operation is called a **key exchange**. The resulting keys are called session keys, and are used to encrypt each packet sent on the tunnel.
 
-Session keys are symmetric keys, meaning both peers have the same key, used to encrypt as well as decrypt. Moreover, they are short-lived: while the tunnel is active, WireGuard runs a new handshake about every two minutes and replaces the session keys with fresh ones.
+Session keys are symmetric keys, meaning both peers have the same key, used to encrypt as well as decrypt. They are also short-lived. While the tunnel is active, WireGuard runs a new handshake about every two minutes and replaces the session keys with fresh ones.
 
 The WireGuard tunnel's safety depends on the way the two peers agree on their session keys in a handshake.
 
@@ -40,19 +48,19 @@ For every handshake, WireGuard performs an exchange using X25519 to derive the s
 
 ## Classical and post-quantum key exchange
 
-All key exchange algorithms are built on mathematical problems that are easy to compute in one direction but hard to decrypt. Two problems are the base of all classical algorithms: factorization of large numbers and discrete logarithms. For example, the classical RSA algorithm relies on the problem of factoring large numbers, and the elliptic curve algorithms such as X25519 rely on the problem of the discrete logarithm.
+All key exchange algorithms are built on mathematical problems that are easy to compute in one direction but hard to reverse. Two problems are the base of all classical algorithms: factorization of large numbers and discrete logarithms. For example, the classical RSA algorithm relies on the problem of factoring large numbers, and the elliptic curve algorithms such as X25519 rely on the problem of the discrete logarithm.
 
 A quantum computer could solve these problems, whereas a normal computer cannot. In both problems, there is a pattern of numbers. If you could find that pattern, then you would also find the solution.
 
-On a regular computer, the only way to find the pattern is to try every possible solution one after the other, and for keys of the size that are currently in use, this would take far longer than practical.
+On a regular computer, the best known classical algorithms are still far too slow at these key sizes, so finding the pattern would take far longer than practical.
 
 On a quantum computer, it's possible to find solutions by trying many solutions at the same time. By manipulating the patterns that match the right solution, you can make the right pattern stand out, while the rest of the solutions are cancelled out.
 
 This is called [Shor's algorithm](https://en.wikipedia.org/wiki/Shor%27s_algorithm), and since it would work on both the factorization of large numbers and discrete logarithms, it would break both RSA and elliptic curves.
 
-A quantum computer that strong does not exist today, and so no one can decrypt anything. But someone can record encrypted traffic today and store it. If the day ever comes when it is possible to break the key exchange (called Q-day), all that traffic can be decrypted. This is called **harvest now, decrypt later**.
+A quantum computer that strong does not exist today, and so no one can break these key exchanges today. But someone can record encrypted traffic today and store it. If the day ever comes when it is possible to break the key exchange (called Q-day), all that traffic can be decrypted. This is called **harvest now, decrypt later**.
 
-Moreover, a quantum computer is not the only threat anymore. AI-assisted research is accelerating this, and in December 2026, three US agencies released a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) that said new developments in AI affect the security of some cryptographic algorithms used today, and urged the acceleration towards post-quantum security.
+Moreover, a quantum computer is not the only threat anymore. AI-assisted research is accelerating this. On December 2, 2026, three US agencies released a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) saying that AI companies have disclosed discoveries that affect the security of some cryptography in use today. They do not see an immediate and widespread threat, but they called for digital infrastructure to be upgraded quickly and pointed to the ongoing move to post-quantum cryptography.
 
 A **post-quantum key exchange** is an algorithm that uses a different mathematical problem, one that no quantum computer is known to be able to solve quickly, because there's no known pattern of numbers to break.
 
@@ -86,7 +94,7 @@ The offer message contains an encapsulation key for the ML-KEM-1024 exchange and
 
 From each exchange, both peers receive a shared secret. Those two shared secrets go through HKDF-SHA256 to output the same 32 bytes key. Because this key is bound to the messages of the exchange and to both peers' WireGuard public keys, it can not be reused for another pair of peers.
 
-Since the same peer always starts the exchange, both peers get the same key.
+The same peer always starts the exchange. This avoids a race where both peers send offers at the same time and the exchange never settles on one key.
 
 ```mermaid
 sequenceDiagram
@@ -102,11 +110,11 @@ sequenceDiagram
     A->>B: First WireGuard handshake, already using the key
 ```
 
-NetBird writes this key into WireGuard before the first handshake so that the tunnel starts with it, meaning the tunnel is post-quantum encrypted from the beginning.
+NetBird writes this key into WireGuard before the first handshake so that the tunnel starts with it, meaning that when the exchange succeeds, the tunnel is post-quantum encrypted from the beginning.
 
 ## Rotating the key
 
-A key that never changes is a weakness. If it ever leaks, an attacker can decrypt all the recorded traffic under that key.
+A key that never changes is a weakness. If it ever leaks, all the traffic recorded under that key loses its post-quantum protection.
 
 Once the first key is generated, the two peers repeat the exchange by sending each other **rotation** messages over the tunnel, without using Signal.
 
@@ -163,11 +171,11 @@ The TLS handshake and key exchange are separate from WireGuard. TLS 1.3 also has
 
 For TLS, this means that the key exchange that sets up the connection is also a hybrid, and the connection that's recorded today can't be decrypted later. It's not changing the certificate, so it's not changing what the server uses to prove its identity, which is the classical certificate.
 
-Since NetBird client v0.60.3, the TLS connections between the client and the Management, Signal and Relay services are post-quantum secure automatically, with nothing to turn on or configure.
+Since NetBird client v0.60.3, the TLS connections between the client and the Management, Signal and Relay services use this hybrid key exchange automatically, with nothing to turn on or configure in the client. The server side has to support it too. If the service or a reverse proxy in front of it that terminates TLS does not offer the hybrid key exchange, the connection falls back to a classical key exchange.
 
 ## What is protected and what is not
 
-So with ML-KEM turned on, anything someone can record right now is protected from being decrypted later.
+So between two peers that both run ML-KEM, anything someone can record right now is protected from being decrypted later, once the post-quantum key is in place.
 
 The traffic between the peers is protected by the WireGuard tunnel, which uses the pre-shared key from the hybrid exchange. The connection from the client to NetBird services (Management, Signal and Relay) is also protected by the hybrid key exchange, but in TLS.
 
@@ -186,7 +194,7 @@ ML-KEM can be turned on in one of two modes. The mode decides what happens when 
 
 **Permissive mode** is the default and designed for rolling out the feature. In it, a peer with ML-KEM uses the post-quantum key with every other peer who also has it, and connects with the classical algorithm to peers who do not, such as old clients.
 
-If the exchange is still in progress when the tunnel comes up, it's set up without the key and changed once the exchange finishes.
+Normally the tunnel comes up with the post-quantum key. If the exchange failed or timed out, the tunnel is set up without the key and changed once a later exchange finishes. There is one exception: if NetBird Management reports that the other peer runs ML-KEM, no traffic flows until the key is in place, as in strict mode.
 
 **Strict mode** is designed to be used when all peers have ML-KEM. In it, a peer with ML-KEM does not send any data to another peer until the post-quantum key is in place. That's a guarantee that no traffic leaves the peer based only on a classical key.
 
@@ -194,7 +202,7 @@ If the exchange is still in progress when the tunnel comes up, it's set up witho
 netbird down
 
 # Permissive mode
-netbird up --enable-pq-mlkem
+netbird up --enable-pq-mlkem --pq-mlkem-strict=false
 
 # Strict mode
 netbird up --enable-pq-mlkem --pq-mlkem-strict
