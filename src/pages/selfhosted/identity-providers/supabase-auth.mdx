@@ -1,0 +1,101 @@
+import {Note} from "@/components/mdx";
+
+# Supabase Auth with NetBird Self-Hosted
+
+[Supabase Auth](https://supabase.com/docs/guides/auth) (GoTrue) is the authentication service of the open-source Supabase platform. Recent versions can act as an OAuth 2.1 / OpenID Connect **provider**, which is the capability needed to sign in to NetBird with Supabase users.
+
+<Note>
+**Compatibility note — PKCE.** The Dex version bundled with NetBird v0.80.0 reads the provider's `code_challenge_methods_supported` discovery metadata and automatically uses `S256` when the provider advertises it. A missing explicit PKCE setting in NetBird's generic OIDC connector therefore does not mean PKCE is disabled. This only addresses the PKCE flow; it does **not** verify the complete Supabase integration. Test in a non-production environment before relying on it.
+</Note>
+
+<Note>
+The Supabase OAuth server is a public-beta feature at the time of writing, and you must build the consent screen yourself.
+</Note>
+
+## Management Setup
+
+### Prerequisites
+
+- NetBird self-hosted with embedded IdP enabled
+- Self-hosted Supabase (or a Supabase project) with the OAuth server feature available
+- An **asymmetric** JWT signing key configured (`JWT_KEYS`), as the OAuth server does not work with the legacy shared secret
+- A consent page in your own application, reachable at the path configured below
+- The NetBird server can reach and trust your Supabase API URL
+
+### Step 1: Enable the OAuth Server
+
+Set the following for the Auth service (with the `GOTRUE_` prefix in the Supabase `docker-compose.yml`):
+
+```bash
+GOTRUE_OAUTH_SERVER_ENABLED=true
+GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH=/oauth/consent
+API_EXTERNAL_URL=https://supabase.example.com/auth/v1
+SITE_URL=https://supabase.example.com
+```
+
+Recreate the service, for example `sh run.sh recreate auth` for the Supabase docker setup. The path `/oauth/consent` is served by **your** application on `SITE_URL`; it shows the consent screen and approves or denies the authorization via the Supabase client API.
+
+### Step 2: Get the Redirect URL from NetBird
+
+In the NetBird Dashboard, go to **Settings** → **Identity Providers** → **Add Identity Provider**, select **Generic OIDC** and copy the **Redirect URL** (`https://netbird.example.com/oauth2/callback`).
+
+### Step 3: Register NetBird as an OAuth Client
+
+```bash
+curl -X POST "https://supabase.example.com/auth/v1/admin/oauth/clients" \
+  -H "apikey: <service-role-or-secret-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "client_name": "NetBird",
+    "redirect_uris": ["https://netbird.example.com/oauth2/callback"],
+    "client_type": "confidential"
+  }'
+```
+
+Copy the `client_id` and `client_secret` from the response; the secret is shown only once.
+
+<Note>
+Supabase documentation uses both `client_name` and `name` for this field in different places. If the request is rejected, try the other spelling and check the documentation of your version. Never expose the service key outside a trusted server.
+</Note>
+
+### Step 4: Add Supabase in NetBird
+
+| Field | Value |
+|-------|-------|
+| Type | Generic OIDC |
+| Name | Supabase (or your preferred display name) |
+| Client ID | `client_id` from Step 3 |
+| Client Secret | `client_secret` from Step 3 |
+| Issuer | `https://supabase.example.com/auth/v1` |
+
+Confirm the issuer with:
+
+```bash
+curl -s https://supabase.example.com/auth/v1/.well-known/openid-configuration | jq -r .issuer
+```
+
+Click **Add Provider**, then log out of NetBird and test the **Supabase** button.
+
+### Configuring JWT 'groups' Claim
+
+Supabase supports only the standard scopes (`openid`, `email`, `profile`, `phone`) and has no native `groups` claim, so JWT group sync is **not available** without custom claims, which this guide does not cover.
+
+---
+
+## Standalone Setup (Advanced)
+
+Not covered. Use the [embedded IdP](/selfhosted/identity-providers/local).
+
+## Troubleshooting
+
+- **Redirected to a blank or missing consent page**: the consent route configured in `OAUTH_SERVER_AUTHORIZATION_PATH` is not implemented in your app.
+- **"Connector failed to initialize"**: the issuer must include `/auth/v1` and match discovery exactly; check that `API_EXTERNAL_URL` is the public URL.
+- **"Invalid redirect URI"**: use NetBird's Redirect URL exactly.
+
+---
+
+## Related Resources
+
+- [Supabase Auth Documentation](https://supabase.com/docs/guides/auth)
+- [Generic OIDC](/selfhosted/identity-providers/generic-oidc)
+- [Embedded IdP Overview](/selfhosted/identity-providers/local)

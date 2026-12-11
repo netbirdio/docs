@@ -847,6 +847,26 @@ export const docsNavigation = [
                                         href: '/selfhosted/identity-providers/pocketid',
                                     },
                                     {
+                                        title: 'Logto',
+                                        href: '/selfhosted/identity-providers/logto',
+                                    },
+                                    {
+                                        title: 'FusionAuth',
+                                        href: '/selfhosted/identity-providers/fusionauth',
+                                    },
+                                    {
+                                        title: 'Ory',
+                                        href: '/selfhosted/identity-providers/ory',
+                                    },
+                                    {
+                                        title: 'SuperTokens',
+                                        href: '/selfhosted/identity-providers/supertokens',
+                                    },
+                                    {
+                                        title: 'Supabase Auth',
+                                        href: '/selfhosted/identity-providers/supabase-auth',
+                                    },
+                                    {
                                         title: 'AD FS',
                                         href: '/selfhosted/identity-providers/adfs',
                                     },

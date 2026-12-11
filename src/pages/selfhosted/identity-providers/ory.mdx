@@ -1,0 +1,132 @@
+import {Note} from "@/components/mdx";
+
+# Ory with NetBird Self-Hosted
+
+[Ory](https://www.ory.sh/) is an open-source identity platform. **Ory Hydra** is the OAuth 2.0 / OpenID Connect server and **Ory Kratos** manages identities (users, credentials, MFA). Ory Network is the managed offering that bundles them.
+
+<Note>
+**Ory Hydra alone has no user database and no login screen.** To use it as an IdP for NetBird you need a login and consent application (or Ory Kratos together with one). Ory Network provides this out of the box through Ory Identities and the Account Experience, so it is the most direct path. A self-hosted Hydra + Kratos setup requires you to build or deploy the login/consent UI, which is outside the scope of this guide.
+</Note>
+
+## Management Setup (Recommended)
+
+Add Ory as an external IdP in the NetBird Management Dashboard using the `oidc` (Generic OIDC) type.
+
+### Prerequisites
+
+- NetBird self-hosted with embedded IdP enabled
+- One of:
+  - an Ory Network project (OAuth2 and identities enabled), or
+  - a self-hosted Hydra instance with a working login and consent flow
+- The [Ory CLI](https://www.ory.sh/docs/guides/cli/installation) (`ory`, or `hydra` for self-hosted)
+- The NetBird server can reach the Ory issuer URL and trusts its certificate
+
+### Step 1: Get the Redirect URL from NetBird
+
+1. In the NetBird Dashboard, go to **Settings** → **Identity Providers** → **Add Identity Provider**
+2. Select **Generic OIDC** and copy the **Redirect URL** (`https://netbird.example.com/oauth2/callback`)
+
+### Step 2: Create the OAuth2 Client in Ory
+
+Ory matches redirect URIs exactly (no wildcards). Run:
+
+```bash
+ory create oauth2-client \
+  --project <project-id> \
+  --name NetBird \
+  --grant-type authorization_code \
+  --grant-type refresh_token \
+  --response-type code \
+  --scope openid --scope email --scope profile \
+  --token-endpoint-auth-method client_secret_post \
+  --redirect-uri https://netbird.example.com/oauth2/callback
+```
+
+For self-hosted Hydra, use `hydra create oauth2-client` with the same flags and `--endpoint <hydra-admin-url>` instead of `--project`.
+
+Copy the returned **client ID** and **client secret**. The secret is displayed only once.
+
+<Note>
+The flags above (notably `--name`, `--project` and `--endpoint`) follow the Ory CLI at the time of writing. Run `ory create oauth2-client --help` to confirm them for your CLI version.
+</Note>
+
+### Step 3: Find the Issuer
+
+Ory Network issuer: `https://<project-slug>.projects.oryapis.com`, or your custom domain if configured. To read it from the configuration:
+
+```bash
+ory get oauth2-config --project <project-id> --format json | jq -r '.urls.self.issuer'
+```
+
+For self-hosted Hydra, use the value of `urls.self.issuer` from your Hydra configuration. In all cases confirm it against the discovery document:
+
+```bash
+curl -s <issuer>/.well-known/openid-configuration | jq -r .issuer
+```
+
+<Note>
+Enter the issuer in NetBird **exactly** as returned by the discovery document, including or excluding a trailing slash. NetBird's embedded Dex rejects the provider if the two differ.
+</Note>
+
+### Step 4: Add Ory in NetBird
+
+| Field | Value |
+|-------|-------|
+| Type | Generic OIDC |
+| Name | Ory (or your preferred display name) |
+| Client ID | From Step 2 |
+| Client Secret | From Step 2 |
+| Issuer | From Step 3 |
+
+Click **Add Provider**.
+
+### Step 5: Test the Connection
+
+1. Log out of NetBird and click the **Ory** button on the login page
+2. Sign in with an Ory identity that has a verified email address
+3. You should be redirected back to NetBird
+
+### Configuring JWT 'groups' Claim
+
+<Note>
+Ory does not emit a `groups` claim by default and NetBird does not request a group scope. For self-hosted Hydra, extra ID token claims are set only by your consent application via `session.id_token` when it accepts the consent request. On Ory Network, customizing claims requires Ory Actions/webhooks. This is **not verified end to end with NetBird**; inspect an ID token before relying on it.
+</Note>
+
+Once your consent application or customization places a `groups` array into the ID token:
+
+1. In NetBird, go to **Settings** → **Groups**, enable **JWT group sync**
+2. Set **JWT claim** to `groups`
+3. Optionally set **JWT allow groups**
+
+---
+
+## Standalone Setup (Advanced)
+
+Using Ory as the primary identity provider instead of the embedded IdP is not covered by a dedicated NetBird guide. The [embedded IdP](/selfhosted/identity-providers/local) is the simpler choice.
+
+## Troubleshooting
+
+### "invalid_client" or "redirect_uri mismatch"
+
+- Redirect URIs are matched exactly. Re-create or update the client with the exact NetBird Redirect URL.
+
+### "Connector failed to initialize"
+
+- Check `docker compose logs netbird-server`. Most often the issuer entered in NetBird differs from the discovery `issuer`, or the server cannot reach/trust the issuer URL.
+
+### Login loops or consent screen appears each time
+
+- Hydra shows consent for non-trusted clients unless your consent app grants it or the client is configured with `skip_consent` (suitable only for first-party clients you control).
+
+### Missing email
+
+- NetBird requests `openid`, `profile` and `email`. The identity needs a verified email address and the client must be allowed these scopes.
+
+---
+
+## Related Resources
+
+- [Ory Documentation](https://www.ory.sh/docs)
+- [Ory Hydra](https://www.ory.sh/docs/hydra)
+- [Generic OIDC](/selfhosted/identity-providers/generic-oidc)
+- [Embedded IdP Overview](/selfhosted/identity-providers/local)
