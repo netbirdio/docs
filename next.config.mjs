@@ -22,6 +22,11 @@ const nextConfig = {
     redirects: async () => {
         return [
             {
+                source: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
+                permanent: true,
+            },
+            {
                 source: '/slack-url',
                 destination: 'https://join.slack.com/t/netbirdio/shared_invite/zt-4bkyz66cn-Bs~A8lAgIPii5bDl6QUXyA',
                 permanent: false,
@@ -344,7 +349,7 @@ const nextConfig = {
             },
             {
                 source: '/how-to/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -668,7 +673,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -771,7 +776,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -806,7 +811,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/by-scenario/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {

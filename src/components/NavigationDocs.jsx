@@ -258,6 +258,33 @@ export const docsNavigation = [
                 ],
             },
             {
+                title: 'Exit Nodes',
+                isOpen: false,
+                links: [
+                    { title: 'Overview', href: '/manage/exit-nodes' },
+                    {
+                        title: 'Create and Manage',
+                        href: '/manage/exit-nodes/create-and-manage',
+                    },
+                    {
+                        title: 'Auto Apply and Client Selection',
+                        href: '/manage/exit-nodes/auto-apply-and-client-selection',
+                    },
+                    {
+                        title: 'Deployment Patterns',
+                        href: '/manage/exit-nodes/deployment-patterns',
+                    },
+                    {
+                        title: 'Security, DNS and Performance',
+                        href: '/manage/exit-nodes/security-dns-and-performance',
+                    },
+                    {
+                        title: 'Migrate from Network Routes',
+                        href: '/manage/exit-nodes/migrate-from-network-routes',
+                    },
+                ],
+            },
+            {
                 title: 'Routes',
                 isOpen: false,
                 links: [
@@ -265,10 +292,6 @@ export const docsNavigation = [
                     {
                         title: 'Site-to-Site (legacy)',
                         href: '/manage/network-routes/use-cases/site-to-site',
-                    },
-                    {
-                        title: 'Exit Nodes',
-                        href: '/use-cases/remote-access/exit-nodes',
                     },
                     {
                         title: 'Access Control',
@@ -1041,7 +1064,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Exit Nodes',
-                        href: '/use-cases/remote-access/exit-nodes',
+                        href: '/manage/exit-nodes',
                     },
                     {
                         title: 'Overlapping IPs for Resources',
