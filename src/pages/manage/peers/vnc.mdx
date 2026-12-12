@@ -31,7 +31,7 @@ The NetBird server can be used only through the Dashboard's browser viewer. Othe
 
 To use VNC access, you need:
 
-1. **NetBird v0.84.0 or later** on the peer you want to reach.
+1. **NetBird v0.84.0 or later** on the peer you want to reach. Wayland sessions on Linux need v0.86.0 or later.
 2. **A supported system** on that peer for the NetBird server: Linux, FreeBSD, macOS or Windows. It is not available on Android or iOS.
 3. **NetBird's VNC server enabled on the peer.** Not needed for an [external server](#using-an-external-vnc-server). See [Enabling VNC](#enabling-vnc).
 4. **A Dashboard role that can start remote access to peers.** The **VNC** button is disabled for users without permission.
@@ -109,7 +109,7 @@ The connection screen has these options:
 | --- | --- | --- |
 | Available on | Linux, FreeBSD, macOS, Windows | Linux and FreeBSD |
 | What you see | The screen of the user signed in on the peer | A separate desktop for the user you name |
-| Needs on the peer | Someone signed in at the console. On Linux, an X11 session | `Xvfb`, or `Xorg` with the dummy driver, installed, and an existing operating system user |
+| Needs on the peer | Someone signed in at the console. On Linux, an X11 session or a Wayland session. Other Wayland desktops are view-only or unsupported, see [Wayland desktops](#wayland-desktops) | `Xvfb`, or `Xorg` with the dummy driver, installed, and an existing operating system user |
 | **User** field | Not used | Required |
 | Several viewers | They share the screen | They share one desktop per user |
 
@@ -119,16 +119,45 @@ The connection screen has these options:
 
 **Current screen** is the right choice when you want to help someone or look at what they see. **New desktop** lets you work on a Linux or FreeBSD machine without disturbing whoever is using its screen. The desktop closes a few minutes after the last viewer leaves.
 
-<Note>
-    On Linux, **Current screen** captures X11 sessions only. Wayland is not yet
-    supported: the viewer connects, but the screen stays black. The connection
-    screen points this out for Linux peers. To reach a machine whose desktop
-    runs Wayland, use **New desktop**.
-</Note>
-
 <p>
     <img src="/docs-static/img/manage/peers/vnc/vnc-session-new-desktop.png" alt="vnc-session-new-desktop" className="imagewrapper-big"/>
 </p>
+
+### Wayland desktops
+
+On Linux, **Current screen** also shows Wayland sessions of GNOME and KDE Plasma. NetBird captures them through the desktop's screen sharing portal, from a helper process it starts inside the signed-in user's session. Nothing has to be configured on the peer.
+
+- **KDE Plasma**: NetBird allows itself in Plasma's remote desktop permissions, so no Plasma dialog is shown. To keep Plasma's own dialog, set `NB_VNC_REQUIRE_PORTAL_DIALOG=true` in the environment of the NetBird service. NetBird then removes that permission again.
+- **GNOME**: the first connection shows GNOME's **Remote Desktop** dialog on the peer, and the person at the peer has to choose **Share**. With **Remember This Selection** checked, later connections do not ask again. If **Allow Remote Interaction** is left off, the session is view-only.
+
+On GNOME, the dialog looks like this. Turn on **Allow Remote Interaction** to let the viewer type and click, keep **Remember This Selection** checked so later connections do not ask again, and choose **Share**. GNOME names the requester only as "An app".
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/gnome-remote-desktop-dialog.png" alt="gnome-remote-desktop-dialog" className="imagewrapper"/>
+</p>
+
+While the screen is shared, GNOME shows an orange indicator in the top bar. The person at the peer can end the session from it at any time.
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/gnome-sharing-indicator.png" alt="gnome-sharing-indicator" className="imagewrapper"/>
+</p>
+
+These are separate from NetBird's own connection approval, which is shown as well when approval is on. GNOME offers no setting that allows an application ahead of time, so its dialog cannot be turned off.
+
+What works depends on the desktop's screen sharing portal. A portal with remote input gives full control. A portal with screen sharing only gives a view-only session.
+
+| Desktop | Portal | **Current screen** |
+| --- | --- | --- |
+| GNOME | `xdg-desktop-portal-gnome` | Yes, after **Share** in GNOME's dialog |
+| KDE Plasma | `xdg-desktop-portal-kde` | Yes |
+| Sway, river, labwc, Wayfire and other wlroots compositors | `xdg-desktop-portal-wlr` | View-only. The portal has screen sharing but no remote input |
+| Hyprland | `xdg-desktop-portal-hyprland` | View-only. The portal has screen sharing but no remote input |
+| XFCE and Budgie on Wayland | `xdg-desktop-portal-wlr`, through labwc or Wayfire | View-only, as for wlroots |
+| Niri, Cinnamon on Wayland | none with remote input or screen sharing that NetBird can use | No |
+
+On wlroots compositors the portal asks the person at the peer to pick a screen by clicking it. To share without that step, set `chooser_type=none` and `output_name` to the display in `~/.config/xdg-desktop-portal-wlr/config` on the peer. For full control on a desktop without remote input, use **New desktop**, or sign in to an X11 session on the peer.
+
+Typed characters are sent as the keys of a US keyboard layout. On a peer with another layout some characters, such as `y` and `z` on a German layout, arrive as different characters, and Caps Lock on the peer inverts the case of typed letters.
 
 ### Text console
 
@@ -200,6 +229,8 @@ Move the pointer to the top edge of the window to show the toolbar. Drag its han
 
 The toolbar remembers where you put it. **Remote cursor** is a switch: it stays highlighted while it is on.
 
+With **Remote cursor** off, your own pointer takes the shape of the remote pointer. When the person at the peer moves their mouse away from where you left the pointer, the viewer shows their pointer as well, until you move yours again. In view-only sessions the remote machine's pointer is always shown, except on macOS peers.
+
 A **View-only** badge appears when the peer's user chose **Allow (view only)**. An **External VNC** tag stays visible under the handle for the whole session when you connected to an external server, even when the toolbar is hidden.
 
 ### What the viewer shows
@@ -216,7 +247,7 @@ If the connection fails, the connection screen comes back with the reason. When 
 
 - Text copied on the remote machine is copied to your browser clipboard.
 - When the viewer window gets focus, the text on your browser clipboard is sent to the remote machine, if your browser allows it. The browser may ask you once.
-- `Ctrl+V` and **Paste** type the text on the remote machine instead.
+- Your browser's paste shortcut (`Cmd+V` on macOS, `Ctrl+V` elsewhere) and **Paste** type the text on the remote machine instead. The other combination is sent to the remote machine unchanged.
 
 <Note>
     The clipboard is sent on window focus for external servers too. If you do not
@@ -240,11 +271,11 @@ If the connection fails, the connection screen comes back with the reason. When 
 | | Linux and FreeBSD | Windows | macOS |
 | --- | --- | --- | --- |
 | **New desktop** | Yes | No | No |
-| Needs a user signed in | An X11 session, or the text console when there is none. A Wayland session connects but shows a black screen | A locked or sign-in screen is refused while approval is on. It works with approval off | Yes. At the login window the connection is refused |
+| Needs a user signed in | An X11 session or a Wayland session on Linux (other than GNOME and KDE Plasma, view-only or unsupported), or the text console when there is none | A locked or sign-in screen is refused while approval is on. It works with approval off | Yes. At the login window the connection is refused |
 | Remote cursor | Yes | Yes | No. The pointer of the person on the Mac is not shown, so you cannot see their mouse move |
 | Text console | Linux: yes, with input when `uinput` is available. FreeBSD: view-only | Not applicable | Not applicable |
 | Display shown | The screen | The primary screen | The main display only, at half resolution on Retina displays |
-| The peer's user has to grant | Nothing | Nothing | **Screen Recording** and **Accessibility** |
+| The peer's user has to grant | Nothing. On GNOME Wayland, **Share** in GNOME's dialog the first time | Nothing | **Screen Recording** and **Accessibility** |
 | **Ctrl+Alt+Del** | Not applicable | Yes, except on Windows Server Core | Not applicable |
 
 ### macOS permissions
@@ -351,8 +382,7 @@ Choose **External** to reach a VNC server that is already running on the peer, o
 | The peer's user did not answer the connection request in time. | Nobody answered within 60 seconds. Try again and ask the user to watch for the prompt. |
 | The connection request could not be shown to the peer's user. Make sure the NetBird UI is running on the peer. | Start the NetBird UI on the peer. |
 | Nobody is signed in on the peer. | There is no signed-in user, for example at a login screen or on a locked Windows machine. Have someone sign in. On Linux and Windows you can also turn approval off. On macOS, sign in locally. |
-| The peer cannot capture its screen. | On macOS, check that **Screen Recording** is allowed. On Linux, check that an X11 session or console is available. |
-| The viewer connects, but the screen is black. | The peer's desktop runs Wayland, which is not yet supported. Use **New desktop** instead. |
+| The peer cannot capture its screen. | On macOS, check that **Screen Recording** is allowed. On Linux, check that an X11 session, a Wayland session or the console is available. On GNOME, the person at the peer may have chosen **Cancel** in the screen sharing dialog. On wlroots compositors such as Sway, the person at the peer has to click the screen to share, unless the portal is set to pick it. See [Wayland desktops](#wayland-desktops). |
 | Could not start the virtual session on the peer. | **New desktop** failed. Check that `Xvfb` or `Xorg` with the dummy driver is installed and that the user exists. |
 | This action is not supported on the peer's platform. | For example, **New desktop** on Windows or macOS. Use **Current screen**. |
 | Could not reach the peer. It may be offline. | The connection timed out. The viewer retries once on its own. |
@@ -365,6 +395,11 @@ Choose **External** to reach a VNC server that is already running on the peer, o
 - The built-in server is reachable only through the Dashboard's browser viewer.
 - Access policies have no VNC rule type. Access is granted for each session, to the Dashboard user who starts it.
 - Only one display is shown per peer.
-- On Linux, **Current screen** shows X11 sessions only. Wayland is not yet supported: the viewer connects, but the screen stays black. Use **New desktop** instead.
+- On Linux, full control of a Wayland session works on GNOME and KDE Plasma. Sway, Hyprland, XFCE in its Wayland mode and other desktops whose screen sharing portal has no remote input are view-only. See [Wayland desktops](#wayland-desktops).
+- On a Wayland desktop, typed characters follow a US keyboard layout.
+- On a Wayland desktop, the sign-in screen is not shown. **Current screen** connects once a user is signed in.
+- GNOME ends screen sharing when the screen locks, and refuses it while the screen is locked. Unlock the peer, then connect again.
+- **New desktop** needs `Xvfb` or `Xorg`. Distributions that ship only Wayland, such as current Fedora KDE, do not install them.
+- Wayland desktops on FreeBSD are not supported, and a FreeBSD peer does not start a helper in the user's session. FreeBSD peers use X11, **New desktop** or the text console. The text console on FreeBSD is view-only.
 - On macOS peers the pointer of the person using the Mac is not shown, so you cannot follow their mouse. The **Remote cursor** control is not available there.
 - Settings such as image quality and scaling cannot be changed from the interface.
