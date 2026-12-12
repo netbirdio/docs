@@ -42,13 +42,83 @@ Before upgrading, review the release notes for any breaking changes or migration
 Management, Signal, and Relay are all part of the same repository and share the same version numbers.
 </Note>
 
+## Update with update.sh
+
+The updater is published with every release, next to the Quickstart script, and runs the same way. From the installation directory:
+
+```bash
+cd /opt/netbird   # your installation directory
+curl -fsSL https://github.com/netbirdio/netbird/releases/latest/download/update.sh | bash
+```
+
+The updater shows the installed and target versions, the resulting image changes, and the [migration notes](#migration-notes) that apply to the releases the update crosses, then asks for confirmation. It records the new versions as image pins in the Compose project's `.env` file, recreates the containers, and verifies the server comes back up. If it does not, the previous pins are restored and the previous images are started again.
+
+A run on an older deployment looks like this; on an up-to-date pinned installation the conversion notice, dependency offers, and migration notes are absent:
+
+```text
+NetBird self-hosted updater
+
+  Installed: unknown (pre-pinning install)
+  Target:    v0.85.0
+
+  Image changes:
+    netbird-server  netbirdio/netbird-server:latest -> netbirdio/netbird-server:0.85.0
+    dashboard       netbirdio/dashboard:latest -> netbirdio/dashboard:v2.101.0
+
+  docker-compose.yml predates image pinning and will be converted to the
+  overridable ${VAR:-default} format first (backup: docker-compose.yml.bak).
+
+  Dependency updates available (tested with this NetBird release),
+  asked about separately after you confirm:
+    traefik         traefik:v3.6.0 -> traefik:v3.7.18
+
+  Migration notes for this update:
+   - v0.72.0:
+       Deployments installed before v0.72 are missing the
+       reverseProxy.trustedPeers setting in config.yaml. ...
+
+Proceed with the update? [y/N]: y
+Update traefik from traefik:v3.6.0 to traefik:v3.7.18? [y/N]: y
+Converting docker-compose.yml image lines to the overridable format (backup: docker-compose.yml.bak).
+Waiting for the NetBird server to come back up . . . . . done
+
+Done. This deployment now runs NetBird v0.85.0.
+```
+
+The recorded pins afterwards, in `.env`:
+
+```bash
+NETBIRD_SERVER_IMAGE=netbirdio/netbird-server:0.85.0
+DASHBOARD_IMAGE=netbirdio/dashboard:v2.101.0
+TRAEFIK_IMAGE=traefik:v3.7.18
+NETBIRD_INSTALLED_VERSION=v0.85.0
+```
+
+Edit a pin to override an image (version, registry mirror), or set it back to `:latest` to follow the newest release with `docker compose pull`.
+
+On a deployment created before image pinning, the updater first converts the `image:` lines in `docker-compose.yml` to the overridable `${VAR:-default}` form, keeping a backup at `docker-compose.yml.bak`. The deployment's current versions stay in place until a pin in `.env` says otherwise.
+
+When the deployment runs an older Traefik or CrowdSec than the versions tested with the target release, the updater offers each of those updates as a separate question; declining keeps the current version. See [Upgrading Traefik and CrowdSec](#upgrading-traefik-and-crowd-sec) for choosing versions yourself and verifying the result.
+
+To update to a specific release instead of the latest, fetch that release's updater so its migration steps match the version being installed:
+
+```bash
+curl -fsSL https://github.com/netbirdio/netbird/releases/download/v0.90.0/update.sh | bash -s -- --version v0.90.0
+```
+
+For unattended updates, set `NETBIRD_NON_INTERACTIVE=true` to proceed without the confirmation prompt; offered Traefik and CrowdSec updates are then kept unless `NETBIRD_UPDATE_DEPENDENCIES=true` is also set. `GITHUB_TOKEN` is honored for the GitHub API calls to avoid unauthenticated rate limits in automation.
+
+<Note>
+`update.sh` covers combined-container deployments created by the Quickstart script. For the [legacy separate-container setup](#legacy-setup-separate-containers), migrate to the combined setup first. Deployments created by the enterprise script keep their versions in the Compose project's `.env` as `NETBIRD_*_TAG` variables and are updated there.
+</Note>
+
 ## Upgrade Steps
 
-To upgrade NetBird to the latest version:
+To upgrade NetBird manually instead of using `update.sh`:
 
 1. Run the backup steps described in the [backup](/selfhosted/maintenance/backup) section.
 2. Review the release notes (see above) for any breaking changes.
-3. Check the `image:` entries in `docker-compose.yml`. If you use explicit version tags, change them to the releases you want to deploy before pulling. `docker compose pull` downloads the configured tags; it does not change them. With `:latest`, it fetches the image currently published under that tag.
+3. Check the `image:` entries in `docker-compose.yml`. If you use explicit version tags, change them to the releases you want to deploy before pulling. `docker compose pull` downloads the configured tags; it does not change them. With `:latest`, it fetches the image currently published under that tag. On a deployment that has been updated with `update.sh`, the `image:` lines have the form `${NETBIRD_SERVER_IMAGE:-...}` and resolve from the Compose project's `.env` file — change the pins there (`NETBIRD_SERVER_IMAGE`, `DASHBOARD_IMAGE`, `NETBIRD_PROXY_IMAGE`) instead, or set a pin to `:latest` to keep following the newest release with `docker compose pull`.
 4. Pull the configured NetBird images:
     ```bash
     docker compose pull netbird-server dashboard
@@ -82,7 +152,7 @@ For upgrades from older versions (pre-v0.26.0), see the [legacy upgrade notes](/
 
 ## Upgrading Traefik and CrowdSec
 
-Traefik and CrowdSec have their own release cycles. Upgrading NetBird does not update their version tags or apply changes from newer installation scripts to your existing Compose file. Use your existing configuration for upgrades; rerunning `getting-started.sh` is not an upgrade procedure.
+Traefik and CrowdSec have their own release cycles. Upgrading NetBird does not change their versions: `update.sh` offers the versions tested with the target NetBird release and only applies one when you accept it (writing the pin to `.env`), and a manual upgrade does not touch them at all. Neither applies changes from newer installation scripts to your existing Compose file; rerunning `getting-started.sh` is not an upgrade procedure. Use the procedure below to choose and roll out versions yourself.
 
 ### Choosing versions
 
@@ -131,7 +201,7 @@ Full version tags such as `traefik:v3.7.18` and `crowdsecurity/crowdsec:v1.8.1` 
 
 Change one component at a time so you can identify regressions. Edit that service's `image:` in `docker-compose.yml` to the version or digest you selected, preserving its existing environment, labels, networks, and volume mounts. If the image is supplied through a Compose variable, update that variable instead.
 
-For this Traefik update, set `image: traefik:v3.7.18` on the `traefik` service in a quickstart installation. For an enterprise installation using `image: traefik:${NETBIRD_TRAEFIK_TAG}`, set `NETBIRD_TRAEFIK_TAG=v3.7.18` in the Compose project's `.env` file.
+For this Traefik update, set `image: traefik:v3.7.18` on the `traefik` service in a quickstart installation. If the service uses the overridable form `image: ${TRAEFIK_IMAGE:-...}` (a current quickstart install, or one converted by `update.sh`), set `TRAEFIK_IMAGE=traefik:v3.7.18` in the Compose project's `.env` file instead. For an enterprise installation using `image: traefik:${NETBIRD_TRAEFIK_TAG}`, set `NETBIRD_TRAEFIK_TAG=v3.7.18` in the Compose project's `.env` file.
 
 For Traefik, also check [header handling](#traefik-header-handling) and the [Docker network setting](#traefik-docker-network) before recreating the container.
 
@@ -195,6 +265,8 @@ Traefik v3.0.0 through v3.7.17 are also affected by a path-based authorization b
 If the release migrated stored data or configuration in a way the older version cannot read, stop the affected service and [restore its pre-upgrade backup](/selfhosted/maintenance/backup) before starting the older image. Changing an image tag does not undo a database migration.
 
 ## Migration Notes
+
+`update.sh` prints the notes that apply to the releases an update crosses before asking for confirmation; they are also collected here.
 
 ### Traefik header handling
 
