@@ -13,11 +13,15 @@ Environment variables set in your `setup.env` file are used by the `configure.sh
 NetBird uses two types of environment variables:
 
 1. **Setup Variables** (`NETBIRD_` prefix) - Used in docker-compose templates and `setup.env` for initial configuration
-2. **Runtime Variables** (`NB_` prefix) - Can override CLI flags at runtime using the pattern `--flag-name` → `NB_FLAG_NAME`
+2. **Runtime Variables** (`NB_` prefix) - Can override CLI flags at runtime on the Signal and Relay servers (not Management) using the pattern `--flag-name` → `NB_FLAG_NAME`
 
 ## Core Setup Variables
 
 These variables are set in your `setup.env` file before running the configuration script.
+
+<Note>
+Some variables on this page are overwritten when `configure.sh` runs, so setting them in `setup.env` has no effect. `NETBIRD_MGMT_SINGLE_ACCOUNT_MODE_DOMAIN`, `NETBIRD_RELAY_AUTH_SECRET`, `NETBIRD_MGMT_API_CERT_FILE`, `NETBIRD_MGMT_API_CERT_KEY_FILE`, `NETBIRD_MGMT_API_ENDPOINT`, `TURN_DOMAIN`, `TURN_USER`, and `TURN_PASSWORD` must be changed in `base.setup.env`. The script sets `NETBIRD_SIGNAL_PROTOCOL` itself. `NGINX_SSL_PORT` is fixed in `docker-compose.yml.tmpl`. `NETBIRD_DATASTORE_ENC_KEY` is not read from `setup.env`. The script reuses the key in an existing `management.json`, and otherwise Management generates one on first start.
+</Note>
 
 ### Domain and Network
 
@@ -39,12 +43,12 @@ These variables are set in your `setup.env` file before running the configuratio
 ### STUN Configuration
 
 <Note>
-The default quickstart deployment uses the relay service's embedded STUN server. The variables below configure STUN functionality within the relay container via `relay.env`.
+The quickstart deployment has no separate relay container or `relay.env`. Its STUN server runs inside `netbird-server` and is configured with `server.stunPorts` in `config.yaml`. The variables below are for a standalone relay container.
 </Note>
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NB_ENABLE_STUN` | `true` | Enable embedded STUN server in relay |
+| `NB_ENABLE_STUN` | `false` | Enable embedded STUN server in relay |
 | `NB_STUN_PORTS` | `3478` | STUN server UDP ports |
 | `NB_STUN_LOG_LEVEL` | `info` | STUN server log level |
 
@@ -54,9 +58,8 @@ The default quickstart deployment uses the relay service's embedded STUN server.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NETBIRD_STORE_CONFIG_ENGINE` | `sqlite` | Store engine: `sqlite`, `postgres`, or `mysql` (deprecated) |
+| `NETBIRD_STORE_CONFIG_ENGINE` | `sqlite` | Store engine: `sqlite` or `postgres`. MySQL was removed in `v0.82.0` and the server refuses to start with it. See [Migrate from MySQL to PostgreSQL](/selfhosted/migration/mysql-to-postgresql) |
 | `NETBIRD_STORE_ENGINE_POSTGRES_DSN` | - | PostgreSQL connection string |
-| `NETBIRD_STORE_ENGINE_MYSQL_DSN` | - | MySQL connection string. Deprecated, see [Migrate from MySQL to PostgreSQL](/selfhosted/migration/mysql-to-postgresql) |
 | `NETBIRD_DATASTORE_ENC_KEY` | Auto-generated | Encryption key for sensitive data |
 
 <Note>
@@ -107,34 +110,23 @@ NetBird runs in single account mode by default since v0.10.1. All users joining 
 
 ## Runtime Environment Variables (NB_ prefix)
 
-These variables can override CLI flags at runtime. The naming convention is `NB_<FLAG_NAME>` where the flag name is uppercased and hyphens are replaced with underscores.
+These variables can override CLI flags at runtime on the Signal and Relay servers, not on the Management server. The naming convention is `NB_<FLAG_NAME>` where the flag name is uppercased and hyphens are replaced with underscores.
 
 ### Management Server Runtime
 
 | Variable | Description |
 |----------|-------------|
-| `NB_PORT` | Server port (overrides `--port`) |
-| `NB_DATADIR` | Data directory (overrides `--datadir`) |
-| `NB_CONFIG` | Config file path (overrides `--config`) |
-| `NB_LOG_LEVEL` | Log level: `debug`, `info`, `warn`, `error` |
-| `NB_LOG_FILE` | Log file path |
-| `NB_METRICS_PORT` | Prometheus metrics port |
-| `NB_LETSENCRYPT_DOMAIN` | Let's Encrypt domain |
-| `NB_CERT_FILE` | TLS certificate file |
-| `NB_CERT_KEY` | TLS certificate key file |
-| `NB_DNS_DOMAIN` | DNS domain for peers |
-| `NB_DISABLE_GEOLITE_UPDATE` | Disable GeoLite database updates |
 | `NB_SETUP_PAT_ENABLED` | Enable optional Personal Access Token creation from `/api/setup` during initial setup. See [Automated Setup](/selfhosted/automated-setup). |
 
 <Note>
-The Management server does not read an environment variable for `--letsencrypt-listen-address`. Pass it as a command-line flag. See the `NB_LETSENCRYPT_LISTEN_ADDRESS` entry under [Signal Server Variables](#signal-server-variables) for what the setting does.
+The Management server does not read environment variables for its command-line flags, such as `--port`, `--datadir`, `--log-level`, or `--letsencrypt-listen-address`. Pass them as flags in the `command` section of the `management` service. The combined server takes these settings from `config.yaml`. See the `NB_LETSENCRYPT_LISTEN_ADDRESS` entry under [Signal Server Variables](#signal-server-variables) for what `--letsencrypt-listen-address` does.
 </Note>
 
 ### Advanced Runtime Variables
 
 | Variable | Description |
 |----------|-------------|
-| `NB_PPROF_ADDR` | Start the unauthenticated Go pprof HTTP listener at a `host:port` address, for example `127.0.0.1:6060`. Unset disables it. Bind to loopback or another trusted interface and restart the server after changing it; never expose pprof directly to the public internet. |
+| `NB_PPROF_ADDR` | Start the unauthenticated Go pprof HTTP listener at a `host:port` address, for example `127.0.0.1:6060`. Unset disables it. Bind to loopback or another trusted interface and restart the server after changing it; never expose pprof directly to the public internet. It has no effect on the combined `netbird-server` container. |
 | `NB_EVENT_ACTIVITY_LOG_ENABLED` | Enable activity log events |
 | `NB_GET_ACCOUNT_BUFFER_INTERVAL` | Account buffer interval duration |
 | `NB_SQL_MAX_OPEN_CONNS` | Maximum SQL database connections |
@@ -166,18 +158,17 @@ Set these on the `netbird-server` container, or on `management` in a multi-conta
 | Variable | Description |
 |----------|-------------|
 | `NB_PORT` | Signal server port |
-| `NB_METRICS_PORT` | Prometheus metrics port |
 | `NB_SSL_DIR` | SSL certificates directory |
 | `NB_LETSENCRYPT_DOMAIN` | Let's Encrypt domain |
 | `NB_LETSENCRYPT_LISTEN_ADDRESS` | Address of the separate Let's Encrypt challenge listener (overrides `--letsencrypt-listen-address`). Default `:443`. Used only when Let's Encrypt is on and `NB_PORT` is not `443`. Set it to an empty value to disable the separate listener when public port 443 is forwarded to `NB_PORT`. |
 | `NB_CERT_FILE` | TLS certificate file |
 | `NB_CERT_KEY` | TLS certificate key file |
-| `NB_LOG_LEVEL` | Log level |
-| `NB_LOG_FILE` | Log file path |
 | `NB_PEER_AUTH_PUBLIC_KEYS` | Comma-separated base64 Ed25519 public keys of Management that peer authentication tokens are verified with. Unset: Signal ignores peer authentication. See [Peer Authentication](/selfhosted/maintenance/peer-authentication) |
 | `NB_PEER_AUTH_REQUIRED` | Refuse peers that do not authenticate. Default `false`. Requires `NB_PEER_AUTH_PUBLIC_KEYS` |
 | `NB_PEER_AUTH_HOSTNAMES` | Comma-separated hostnames accepted in peer authentication proofs. Unset: no hostname check |
 | `NB_PEER_AUTH_CHECK_TIME` | Refuse peer authentication proofs signed more than 10 minutes away from the local clock. Default `false` |
+
+The metrics port, log level, and log file are set with `--metrics-port`, `--log-level`, and `--log-file` instead of environment variables.
 
 ## Combined Server Variables
 
@@ -208,13 +199,13 @@ The combined `netbird-server` container reads its settings from `config.yaml`. F
 | `NB_LISTEN_ADDRESS` | `:443` | Listen address |
 | `NB_EXPOSED_ADDRESS` | - | Exposed address for peers |
 | `NB_AUTH_SECRET` | - | Authentication secret. Required unless `NB_PEER_AUTH_REQUIRED` is set, and not allowed with it |
-| `NB_METRICS_PORT` | - | Prometheus metrics port |
+| `NB_METRICS_PORT` | `9090` | Prometheus metrics port |
 | `NB_TLS_CERT_FILE` | - | TLS certificate file |
 | `NB_TLS_KEY_FILE` | - | TLS key file |
 | `NB_LETSENCRYPT_DATA_DIR` | - | Let's Encrypt data directory |
 | `NB_LETSENCRYPT_DOMAINS` | - | Let's Encrypt domains |
 | `NB_LETSENCRYPT_EMAIL` | - | Let's Encrypt email |
-| `NB_HEALTH_LISTEN_ADDRESS` | - | Health check listen address |
+| `NB_HEALTH_LISTEN_ADDRESS` | `:9000` | Health check listen address |
 | `NB_TRUSTED_PROXIES` | - | Comma-separated IP addresses or CIDRs for immediate upstream proxies whose `X-Real-Ip` and `X-Real-Port` headers the relay may trust. Empty trusts no forwarding headers. |
 | `NB_ENABLE_STUN` | `false` | Enable embedded STUN server |
 | `NB_STUN_PORTS` | `3478` | STUN server UDP ports (comma-separated) |
@@ -234,7 +225,7 @@ The combined `netbird-server` container reads its settings from `config.yaml`. F
 | `LETSENCRYPT_EMAIL` | Let's Encrypt email |
 
 <Note>
-Dashboard authentication is automatically configured when using the embedded identity provider. The dashboard connects to the management server's built-in OAuth2 endpoints.
+The dashboard does not configure authentication by itself. `getting-started.sh` writes the `AUTH_*` variables to [dashboard.env](/selfhosted/maintenance/configuration-files#dashboard-env), and if you configure the container yourself you must set them. With the embedded identity provider, the dashboard connects to the management server's built-in OAuth2 endpoints.
 </Note>
 
 ## Coturn (TURN Server) Variables (Legacy)
@@ -264,6 +255,9 @@ The Coturn service uses static ports: `3478` (STUN/TURN) and `5349` (TLS TURN).
 # setup.env
 NETBIRD_DOMAIN="netbird.example.com"
 NETBIRD_LETSENCRYPT_EMAIL="admin@example.com"
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://idp.example.com/.well-known/openid-configuration"
+NETBIRD_AUTH_AUDIENCE="netbird-client"
+NETBIRD_AUTH_CLIENT_ID="netbird-client"
 ```
 
 ### PostgreSQL Database
@@ -283,6 +277,8 @@ NETBIRD_DISABLE_LETSENCRYPT="true"
 NETBIRD_MGMT_API_PORT="443"
 NETBIRD_SIGNAL_PORT="443"
 ```
+
+These values also become the published host ports, so the generated `docker-compose.yml` maps port `443` for the dashboard, Management, and Signal, which conflicts. Change the port mappings in `docker-compose.yml.tmpl` before running `configure.sh`.
 
 ### Disable Anonymous Metrics
 
@@ -321,6 +317,8 @@ Configuration values are applied in the following order (later values override e
 2. Configuration file (`config.yaml` for combined setup, `management.json` for older multi-container setup)
 3. Environment variables
 4. Command-line flags
+
+For the combined server's store settings (`server.store.dsn`, `server.activityStore`, and `server.accessLogStore`), a value in `config.yaml` overrides the environment variable.
 
 ## See Also
 
