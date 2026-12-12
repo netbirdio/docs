@@ -1,0 +1,227 @@
+import {Note} from "@/components/mdx";
+
+export const description = 'How NetBird makes WireGuard tunnels quantum-resistant: how classical and post-quantum key exchange differ, the hybrid X25519 + ML-KEM-1024 exchange that fills the WireGuard pre-shared key, key rotation, post-quantum TLS for the NetBird services, and permissive and strict mode.';
+
+# How Post-Quantum Key Exchange Works in NetBird
+
+<Note>
+    **In short:** As of NetBird client v0.85.0, the WireGuard tunnel between two peers that both have ML-KEM turned on
+    is post-quantum secure. The connections from the client to Management, Signal and Relay are also post-quantum
+    secure using hybrid TLS since v0.60.3, as long as the server side supports it. See [what is protected and what is not](#what-is-protected-and-what-is-not).
+    ML-KEM is experimental and off by default, see [enable quantum resistance](/client/post-quantum-key-exchange) to
+    turn it on.
+</Note>
+
+Encrypting communication between two devices typically starts with a key exchange, i.e., a way to agree on a secret key between two parties. The classical key exchange algorithms such as X25519 are secure against ordinary computers, but they could theoretically be broken with a large enough quantum computer. The rise of AI-assisted research may also expose vulnerabilities in the underlying mathematics. Post-quantum algorithms such as ML-KEM rely on mathematical problems that have no known fast quantum attack.
+
+Because post-quantum methods are newer, they are commonly used in combination with classical key exchanges in a hybrid key exchange, to get the highest security available.
+
+On this page, we will explain how NetBird does hybrid, post-quantum secure key exchange for the WireGuard tunnels.
+
+NetBird tunnels use WireGuard under the hood. However, WireGuard's built-in encryption alone is currently not post-quantum safe. NetBird uses the optional pre-shared key in WireGuard to add a post-quantum secure key exchange.
+
+This post-quantum key exchange combines X25519 with ML-KEM-1024 from the NetBird client v0.85.0. To use this feature, please see the page on [enabling quantum resistance](/client/post-quantum-key-exchange).
+
+```mermaid
+flowchart LR
+    subgraph nb["NetBird key exchange"]
+        x["X25519<br/>shared secret"] --> hkdf["Combine<br/>HKDF-SHA256"]
+        ml["ML-KEM-1024<br/>shared secret"] --> hkdf
+        hkdf --> psk["Pre-shared key<br/>32 bytes"]
+    end
+    subgraph wgs["WireGuard handshake"]
+        wg["WireGuard's own<br/>X25519 exchange"] --> kdf["Combine<br/>WireGuard key derivation"]
+        kdf --> keys["Session keys<br/>one per direction"]
+    end
+    psk --> kdf
+```
+
+## WireGuard key exchange
+
+The WireGuard tunnel between two peers starts with a handshake. During the handshake, the two peers send each other messages to establish their identity, and agree on a secret key over the network. This operation is called a **key exchange**. The resulting keys are called session keys, and are used to encrypt each packet sent on the tunnel.
+
+Session keys are symmetric keys, meaning both peers have the same key, used to encrypt as well as decrypt. They are also short-lived. While the tunnel is active, WireGuard runs a new handshake about every two minutes and replaces the session keys with fresh ones.
+
+The WireGuard tunnel's safety depends on the way the two peers agree on their session keys in a handshake.
+
+For every handshake, WireGuard performs an exchange using X25519 to derive the session keys, which it then uses to encrypt the traffic. X25519 is based on an elliptic curve, and no one currently has a practical attack on it with an ordinary computer. But it may become possible if a large enough quantum computer were ever built.
+
+## Classical and post-quantum key exchange
+
+All key exchange algorithms are built on mathematical problems that are easy to compute in one direction but hard to reverse. Two problems are the base of all classical algorithms: factorization of large numbers and discrete logarithms. For example, the classical RSA algorithm relies on the problem of factoring large numbers, and the elliptic curve algorithms such as X25519 rely on the problem of the discrete logarithm.
+
+A quantum computer could solve these problems, whereas a normal computer cannot. In both problems, there is a pattern of numbers. If you could find that pattern, then you would also find the solution.
+
+On a regular computer, the best known classical algorithms are still far too slow at these key sizes, so finding the pattern would take far longer than practical.
+
+On a quantum computer, it's possible to find solutions by trying many solutions at the same time. By manipulating the patterns that match the right solution, you can make the right pattern stand out, while the rest of the solutions are cancelled out.
+
+This is called [Shor's algorithm](https://en.wikipedia.org/wiki/Shor%27s_algorithm), and since it would work on both the factorization of large numbers and discrete logarithms, it would break both RSA and elliptic curves.
+
+A quantum computer that strong does not exist today, and so no one can break these key exchanges today. But someone can record encrypted traffic today and store it. If the day ever comes when it is possible to break the key exchange (called Q-day), all that traffic can be decrypted. This is called **harvest now, decrypt later**.
+
+Moreover, a quantum computer is not the only threat anymore. AI-assisted research is accelerating this. On December 2, 2026, three US agencies released a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) saying that AI companies have disclosed discoveries that affect the security of some cryptography in use today. They do not see an immediate and widespread threat, but they called for digital infrastructure to be upgraded quickly and pointed to the ongoing move to post-quantum cryptography.
+
+A **post-quantum key exchange** is an algorithm that uses a different mathematical problem, one that no quantum computer is known to be able to solve quickly, because there's no known pattern of numbers to break.
+
+[ML-KEM](https://csrc.nist.gov/pubs/fips/203/final), the one NetBird uses, is based on a problem called Module Learning With Errors. Very roughly, a linear system of equations with secret numbers can be solved easily, but when a random small error is added to every result and there are hundreds of unknowns, there's no fast solution or pattern that quantum computers would be able to take advantage of.
+
+ML-KEM also uses a key encapsulation mechanism. One peer generates a key pair and sends the public half, called the encapsulation key. The other peer locks a random secret into a ciphertext with it and sends it back, and the first peer can unlock it with its own private key, so both peers have the same secret.
+
+<p>
+    <img src="/docs-static/img/concepts/ml-kem-key-exchange.png" alt="ML-KEM key exchange between two peers: peer A sends an encapsulation key, peer B locks a random secret into a ciphertext and sends it back, and peer A opens it with its private key, so both hold the same shared secret" className="imagewrapper-big"/>
+</p>
+
+## The pre-shared key slot
+
+On top of its own X25519 exchange, WireGuard can read an optional **pre-shared key** from its configuration. It is 32 bytes long, and a symmetric key, meaning it's a random secret both peers have the same copy of.
+
+When this pre-shared key is configured, WireGuard mixes it into the session keys at every handshake together with the X25519 exchange. For an attacker to figure out the session keys, they need to do two things: break the X25519 exchange, and know the pre-shared key. So someone who recorded the traffic of a tunnel and broke the X25519 years later still wouldn't be able to decrypt the traffic, as long as the pre-shared key is a secret they never got.
+
+As it is now, `netbird up --preshared-key` already supports a static key, but one needs to set it manually on each peer, and it never changes. Also, WireGuard never generates or changes it on its own, it just reads the one configured for the peer.
+
+NetBird's post-quantum implementation automatically fills the pre-shared key. It sets it with netlink in the kernel WireGuard, and with a direct call into wireguard-go in the userspace. Because our implementation uses the already existing feature in WireGuard, it is fully compatible with WireGuard, including the kernel module. The key exchange itself is a [standalone library](https://github.com/netbirdio/netbird/blob/main/client/internal/pqkem/README.md) that can be reused.
+
+## Agreeing on the first key
+
+To protect against quantum attacks, NetBird uses a key exchange algorithm called **ML-KEM**. It was standardized by NIST in 2024 as [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
+
+NetBird uses it with X25519 inside a **hybrid exchange**.
+
+When two NetBird peers connect, they already exchange an offer and an answer through the Signal service. These messages are end-to-end encrypted using the peers' WireGuard keys, so only the two peers know them, but not Signal.
+
+The offer message contains an encapsulation key for the ML-KEM-1024 exchange and the X25519 public key. In the answer, the other peer responds with a ML-KEM ciphertext and its own X25519 public key.
+
+From each exchange, both peers receive a shared secret. Those two shared secrets go through HKDF-SHA256 to output the same 32 bytes key. Because this key is bound to the messages of the exchange and to both peers' WireGuard public keys, it can not be reused for another pair of peers.
+
+The same peer always starts the exchange. This avoids a race where both peers send offers at the same time and the exchange never settles on one key.
+
+```mermaid
+sequenceDiagram
+    participant A as Peer A
+    participant S as Signal
+    participant B as Peer B
+    A->>S: Offer with ML-KEM-1024 encapsulation key and X25519 public key
+    S->>B: Forwarded, end-to-end encrypted
+    B->>S: Answer with ML-KEM ciphertext and X25519 public key
+    S->>A: Forwarded, end-to-end encrypted
+    Note over A,B: Both peers derive the same 32-byte key with HKDF-SHA256
+    Note over A,B: NetBird writes it as the WireGuard pre-shared key
+    A->>B: First WireGuard handshake, already using the key
+```
+
+NetBird writes this key into WireGuard before the first handshake so that the tunnel starts with it, meaning that when the exchange succeeds, the tunnel is post-quantum encrypted from the beginning.
+
+## Rotating the key
+
+A key that never changes is a weakness. If it ever leaks, all the traffic recorded under that key loses its post-quantum protection.
+
+Once the first key is generated, the two peers repeat the exchange by sending each other **rotation** messages over the tunnel, without using Signal.
+
+About every two minutes, at every WireGuard rekey, one of the peers starts sending a **rotation message** to the other over UDP port `51833` on the NetBird interface. Every rotation message contains an HMAC using the key to prove that only the owner of the key can send it.
+
+This new key includes the old one in it, so that all the keys form a **chain**.
+
+```mermaid
+flowchart LR
+    k1["Key 1<br/>agreed over Signal"] -->|"rotation in the tunnel<br/>about every 2 minutes"| k2["Key 2<br/>mixes in key 1"]
+    k2 -->|"rotation in the tunnel"| k3["Key 3<br/>mixes in key 2"]
+    k3 -.-> more["..."]
+```
+
+In userspace mode, the key is rotated only if the peers exchanged real data in the tunnel recently, so it stops rotating when the tunnel is idle. In kernel mode on Linux, the client can not tell user data from keepalives, so the exchange keeps happening as long as the tunnel is up.
+
+## Why the key is a hybrid when WireGuard already runs X25519
+
+X25519 is already used by WireGuard for every handshake, so why not just use ML-KEM-1024 alone to generate the pre-shared key? If the key only contained ML-KEM-1024, the traffic would still be protected by both algorithms because WireGuard always adds its own X25519.
+
+The pre-shared key is not just the input to WireGuard. It is a secret that NetBird generates, stores in WireGuard's configuration and uses for the next key. So it needs to be secure by itself.
+
+The two algorithms have weaknesses in different ways. X25519 has been attacked for about two decades without finding a practical break, but it falls to a quantum computer, or potentially, to AI-assisted new math developments. ML-KEM resists quantum computers, but since it was standardized only in 2024, it is still possible that an error in the algorithm or its implementation could still be found.
+
+A hybrid key is not broken unless both algorithms are broken.
+
+So, the three main reasons why we've gone with a hybrid key is the rotation chain, the timing and the separation from WireGuard.
+
+The **rotation chain**: each rotation is authenticated with the current key. If the key was only based on ML-KEM, any future ML-KEM break could have an attacker discover the key and take over the rotations.
+
+The **timing**: the first key is agreed upon using Signal and written before the first WireGuard handshake. That means it needs to be a secret before WireGuard does anything.
+
+The **separation**: the code that generates the key doesn't know about WireGuard. It's a self-contained library in the client that outputs a secret that is secure whatever uses it: [`client/internal/pqkem`](https://github.com/netbirdio/netbird/tree/main/client/internal/pqkem).
+
+## Why ML-KEM-1024 and not ML-KEM-768
+
+ML-KEM comes in three sizes: ML-KEM-512, ML-KEM-768, and ML-KEM-1024. The bigger the size, the more secure and the bigger the messages. The standard places them into categories of security, with ML-KEM-768 in category 3 and ML-KEM-1024 in category 5, which is the highest.
+
+TLS uses ML-KEM-768 in [its hybrid](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/), which is also the size the browsers negotiate by default.
+
+NetBird also follows the same construction but with ML-KEM-1024, to have the wider security margin of category 5. Having a wider margin leaves more room if attacks on the underlying lattice problem get better over the years. Also, ML-KEM-1024 is the size listed for key exchange in CNSA 2.0, the algorithm suite for US national security systems.
+
+The larger size does not slow down the tunnel. Since ML-KEM runs only during the exchange, the data packets themselves are still encrypted with WireGuard, just like they were before, so the data rate and latency stay the same.
+
+What does get bigger is the exchange itself: the encapsulation key and the ciphertext are 1,568 bytes each, against 1,184 and 1,088 bytes for ML-KEM-768. With the 32 bytes of X25519 added to every message, the whole exchange grows from 2,336 bytes to 3,200 bytes, a difference of 864 bytes.
+
+An exchange happens once when two peers start a tunnel. After that, one happens about every two minutes when the tunnel is carrying data. Over two minutes, the extra 864 bytes equal about 7 bytes per second per peer.
+
+## Post-quantum TLS for the NetBird services
+
+The WireGuard tunnel is not the only connection NetBird makes. The client also connects to its Management, Signal and Relay services, and those connections use TLS.
+
+The TLS handshake and key exchange are separate from WireGuard. TLS 1.3 also has the hybrid key exchange called [X25519MLKEM768](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/), which does the same X25519+ML-KEM mix that NetBird tunnels use.
+
+For TLS, this means that the key exchange that sets up the connection is also a hybrid, and the connection that's recorded today can't be decrypted later. It's not changing the certificate, so it's not changing what the server uses to prove its identity, which is the classical certificate.
+
+Since NetBird client v0.60.3, the TLS connections between the client and the Management, Signal and Relay services use this hybrid key exchange automatically, with nothing to turn on or configure in the client. The server side has to support it too. If the service or a reverse proxy in front of it that terminates TLS does not offer the hybrid key exchange, the connection falls back to a classical key exchange.
+
+## What is protected and what is not
+
+So between two peers that both run ML-KEM, anything someone can record right now is protected from being decrypted later, once the post-quantum key is in place.
+
+The traffic between the peers is protected by the WireGuard tunnel, which uses the pre-shared key from the hybrid exchange. The connection from the client to NetBird services (Management, Signal and Relay) is also protected by the hybrid key exchange, but in TLS, as long as the server side supports it.
+
+```mermaid
+flowchart LR
+    a["Peer A"] <-->|"WireGuard tunnel<br/>pre-shared key from X25519 + ML-KEM-1024"| b["Peer B"]
+    a <-->|"TLS 1.3<br/>X25519 + ML-KEM-768"| s["Management, Signal, Relay"]
+    b <-->|"TLS 1.3<br/>X25519 + ML-KEM-768"| s
+```
+
+The only part that still uses classical cryptography is the identity, that is, the fact that each side needs to prove to the other that it is who it says it is. This is done with the peers' WireGuard keys, which are X25519 keys, and with TLS certificates for the servers. Recording the traffic does not help with this, because the identity is only proved at the moment of connecting, and to be able to take advantage of it, the attacker would need a quantum computer at that moment to be able to pose as the peer while the exchange is running. Breaking X25519 after the exchange is over does not reveal the key.
+
+## Permissive and strict mode
+
+ML-KEM can be turned on in one of two modes. The mode decides what happens when a tunnel comes up and the peers do not have the post-quantum key yet.
+
+**Permissive mode** is the default and designed for rolling out the feature. In it, a peer with ML-KEM uses the post-quantum key with every other peer who also has it, and connects with the classical algorithm to peers who do not, such as old clients.
+
+Normally the tunnel comes up with the post-quantum key. If the exchange failed or timed out, the tunnel is set up without the key and changed once a later exchange finishes. There is one exception: if NetBird Management reports that the other peer runs ML-KEM, no traffic flows until the key is in place, as in strict mode.
+
+**Strict mode** is designed to be used when all peers have ML-KEM. In it, a peer with ML-KEM does not send any data to another peer until the post-quantum key is in place. That's a guarantee that no traffic leaves the peer based only on a classical key.
+
+A connected client ignores the flags, so disconnect first. For permissive mode:
+
+```shell
+netbird down
+netbird up --enable-pq-mlkem --pq-mlkem-strict=false
+```
+
+For strict mode:
+
+```shell
+netbird down
+netbird up --enable-pq-mlkem --pq-mlkem-strict
+```
+
+The same can be pushed with an [MDM policy](/client/mdm-integration), or be set for the whole account in the dashboard, in **Settings → Clients**.
+
+The sensible roll out procedure is to turn on permissive mode on every peer, check the peers with `netbird status -d`, and then switch to strict once every peer shows a post-quantum key.
+
+<Note>
+    NetBird v0.85.0 or later is needed on both peers and the feature is currently labeled as experimental and disabled by default.
+</Note>
+
+## Next steps
+
+If you would like to enable it and select a mode, please see [Enable Quantum-Resistance](/client/post-quantum-key-exchange).
+
+If you'd like to roll it out to many devices, please see [MDM Integration](/client/mdm-integration).

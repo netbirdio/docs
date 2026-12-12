@@ -1148,6 +1148,15 @@ export const docsNavigation = [
         ],
     },
     {
+        title: 'CONCEPTS',
+        links: [
+            {
+                title: 'Post-Quantum Key Exchange',
+                href: '/concepts/post-quantum-key-exchange',
+            },
+        ],
+    },
+    {
         title: 'GET MORE HELP',
         links: [
             {
