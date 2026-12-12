@@ -39,7 +39,7 @@ NetBird-Only Access restricts the service to peers running inside your own NetBi
 **How it works:**
 
 1. The proxy receives an inbound HTTP request and resolves the source address back to a NetBird peer using its embedded `netbird proxy` client. Requests with no peer-of-origin are rejected.
-2. The calling peer's groups are checked against the service's **access groups**. If the peer has a user owner, that user must also belong to the service's account and must not be blocked or pending approval. A refused request gets `404`, `403`, or `401` depending on the caller; see [refusal status codes](/manage/reverse-proxy/troubleshooting#issue-5-net-bird-only-service-refuses-requests).
+2. The calling peer's groups are checked against the service's **access groups**. If the peer has a user owner, that user must also belong to the service's account and must not be blocked or pending approval. A refused request gets `404`, `403`, or `401` depending on the caller, or `503` when the proxy cannot reach the management service to validate the peer; see [refusal status codes](/manage/reverse-proxy/troubleshooting#issue-5-net-bird-only-service-refuses-requests). Proxies older than v0.84.0 return `403` for every refusal.
 3. The request is forwarded to the backend with the available identity headers — see [Identity headers stamped on upstream requests](#identity-headers-stamped-on-upstream-requests).
 
 By default the proxy reaches the backend over the encrypted WireGuard tunnel through a NetBird peer — the service is reachable only from inside your NetBird network, and access is gated by group membership:
@@ -49,6 +49,7 @@ flowchart LR
     Client["Client peer"] -->|WireGuard| Proxy["Proxy cluster"]
     Proxy -.->|Validate peer and group membership| Management["Management service"]
     Proxy -->|Denied| Denied["404 / 403 / 401"]
+    Proxy -->|Management unreachable| Unavailable["503"]
     Proxy -->|Allowed over WireGuard| Peer["Backend NetBird peer"]
     Peer --> Backend["Backend service"]
 ```
@@ -194,7 +195,7 @@ HTTP targets can override the service authentication behavior for their matching
 |--------|----------|
 | **Use service authentication** | Apply the authentication configured on the service. This is the default. |
 | **Bypass authentication** | Skip SSO, password, PIN, and header authentication for requests routed to this target. Service-level access restrictions still apply. |
-| **Block access** | Return `403` for requests routed to this target without contacting its backend. On a NetBird-Only service, callers that are not peers of the account get `404`. |
+| **Block access** | Return `403` for requests routed to this target without contacting its backend. On a NetBird-Only service, callers that are not peers of the account get `404` (since v0.84.0; older proxies return `403` to every caller). |
 
 <p>
     <img src="/docs-static/img/manage/reverse-proxy/authentication/target-access-setting.png" alt="Edit Target modal with Optional Settings expanded, showing the Access dropdown and its three options: Use service authentication, Bypass authentication, and Block access" className="imagewrapper"/>
