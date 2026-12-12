@@ -74,6 +74,93 @@ If the wait check hangs, see [Installation script issues](/selfhosted/troublesho
 
 For existing NetBird installations, use the configuration templates in the sections below to manually configure your reverse proxy.
 
+## Post-quantum TLS
+
+An attacker who records TLS traffic today could decrypt it later with a quantum computer. TLS 1.3 answers this with `X25519MLKEM768`, a key exchange that combines X25519 with the post-quantum ML-KEM-768. TLS calls a key exchange method a group. This section calls `X25519MLKEM768` the hybrid group, and older methods such as X25519 classical groups.
+
+The component that terminates TLS for your NetBird domain decides whether the hybrid group is used. That is your reverse proxy, or a CDN or load balancer in front of it, not NetBird. The reverse proxy templates on this page leave key exchange groups at each proxy's defaults, so most deployments need no configuration change: the hybrid group is negotiated when the proxy version supports it and the connecting client (a browser or the NetBird client) offers it. A client that does not offer it still connects with a classical group.
+
+What to do:
+
+1. [Check the negotiated group](#check-the-negotiated-group).
+2. If it negotiates a classical group, [upgrade the reverse proxy](#proxy-versions-that-negotiate-the-hybrid-group) to a version that supports the hybrid group.
+3. Only if you have set `curvePreferences` (Traefik), `curves` (Caddy) or `ssl_ecdh_curve` (Nginx) yourself, read [Custom TLS settings](#custom-tls-settings) before changing that list.
+
+This covers the TLS connection to your reverse proxy. WireGuard tunnels between peers have a separate key exchange; see [Post-quantum key exchange](/client/post-quantum-key-exchange).
+
+### Check the negotiated group
+
+Use [OpenSSL 3.5 or later](https://docs.openssl.org/3.5/man1/openssl-s_client/) from a machine that can reach your deployment. Replace `netbird.example.com` with your hostname:
+
+```bash
+openssl version
+openssl s_client -connect netbird.example.com:443 \
+  -servername netbird.example.com \
+  -verify_hostname netbird.example.com -verify_return_error \
+  -tls1_3 -brief </dev/null
+```
+
+Without `Verification: OK`, the certificate check failed; resolve that first. Then look for one of these lines:
+
+| Output line | Meaning |
+|---|---|
+| `Negotiated TLS1.3 group: X25519MLKEM768` | The hybrid group was negotiated |
+| `Peer Temp Key: X25519, 253 bits` (or another classical group) | A classical group was negotiated |
+
+The command offers the default groups of `openssl`, which include the hybrid group. To test support directly, add `-groups X25519MLKEM768`: only the hybrid group is offered, and the handshake fails if the endpoint does not support it.
+
+The result holds for `openssl` as the client, this endpoint, and TLS over TCP. It does not show what every browser or NetBird client negotiates, and it does not cover HTTP/3 over QUIC. If a CDN or load balancer terminates TLS first, the command checks that component, and its connection to your reverse proxy needs a separate check. With TLS passthrough, the server behind the proxy terminates TLS and decides the group.
+
+### Proxy versions that negotiate the hybrid group
+
+With default TLS settings:
+
+| Reverse proxy | Negotiates the hybrid group | Classical groups only |
+|---|---|---|
+| Traefik | `v3.5.0`, `v3.6.0`, and `v3.7.18` (the bundled image) | `v3.4.0` |
+| Caddy | [2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) or later | Before 2.10.0 |
+| Nginx | Builds with OpenSSL 3.5: the `nginx:1.28` and `nginx:1.29` images, the Debian 13 package | Builds with OpenSSL 3.0 or 1.1.1: the `nginx:1.26` and `nginx:1.24` images, the Ubuntu 22.04, Ubuntu 24.04 and Debian 12 packages |
+| Nginx Proxy Manager | 2.17.0 | 2.11.3 (the releases in between were not tested) |
+
+- **Traefik:** to upgrade, follow the [dependency upgrade guide](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec).
+- **Caddy:** an older installation can still run a pre-2.10 image even when its Compose file uses the floating `caddy` or `caddy:2` tag. Follow [Upgrading legacy Caddy deployments](/selfhosted/maintenance/upgrade#upgrading-legacy-caddy-deployments).
+- **Nginx:** the OpenSSL version that Nginx runs with decides the result, not the Nginx version: the Debian 13 package is Nginx 1.26 and negotiates the hybrid group, and the `nginx:1.26` image does not. Run `nginx -V` (inside the container if Nginx runs in Docker) to see it. To get the hybrid group, move to a build with OpenSSL 3.5, such as the `nginx:1.28` image or the Debian 13 package.
+- **Other reverse proxies:** support depends on the TLS library, build, and configuration of the component that terminates TLS. Run the check above; the NetBird version does not affect the result.
+
+### Custom TLS settings
+
+Skip this section unless you have set key exchange groups yourself. The templates on this page do not set them, and the proxy defaults are the recommended setting.
+
+If you do keep a list, two rules apply:
+
+- **A list with only classical groups turns the hybrid group off,** even on a proxy version that supports it. Include the hybrid group in the list.
+- **Add the hybrid group only on a proxy version that knows its name.** An older version rejects the name; the last column of the table shows how.
+
+| Reverse proxy | Setting | Name to include | Add it only on | On an older version |
+|---|---|---|---|---|
+| Traefik | [`curvePreferences`](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/#curve-preferences) in a dynamic TLS option | `X25519MLKEM768` | [v3.5.0](https://github.com/traefik/traefik/blob/v3.5.0/pkg/tls/certificate.go#L36-L47) or later | [v3.4.0](https://github.com/traefik/traefik/blob/v3.4.0/pkg/tls/certificate.go#L31-L43) logs `invalid CurveID in curvePreferences`, and no TLS handshake completes on any router that uses that TLS option |
+| Caddy | [`curves`](https://caddyserver.com/docs/caddyfile/directives/tls#syntax) | `x25519mlkem768` | 2.10.0 or later | Caddy 2.9.1 does not start |
+| Nginx | [`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve) | `X25519MLKEM768` | Builds with OpenSSL 3.5 | With OpenSSL 3.0 or 1.1.1, Nginx does not start. If Nginx with OpenSSL 3.0 is already running, `nginx -t` and the reload fail, and the old configuration keeps serving; at the next restart Nginx does not start |
+| Nginx Proxy Manager | `ssl_ecdh_curve` in a proxy host's custom Nginx configuration | `X25519MLKEM768` | No effect in 2.17.1: a list set there did not change the negotiated group | In 2.11.3, saving the name takes that proxy host offline |
+
+**Traefik.** Update the TLS option that applies to your hostname, which may be a named option instead of `default`:
+
+```yaml
+tls:
+  options:
+    default:
+      curvePreferences:
+        - X25519MLKEM768
+        - X25519
+        - CurveP256
+```
+
+Traefik is built with Go, and [Go 1.24 and later](https://go.dev/doc/go1.24#crypto/tls) ignore the order of this list, so the hybrid group does not need to be first.
+
+**Caddy.** Keep TLS 1.3 enabled: with TLS 1.3 turned off, the hybrid group cannot be negotiated.
+
+**Nginx.** To apply a list to every site, set `ssl_ecdh_curve` in the `http` block. In a `server` block it takes effect only in the port's default server (the one marked `default_server`): a classical-only list in another `server` block does not change the negotiated group.
+
 ---
 
 ## Combined Container Setup (v0.65.0+)
@@ -103,6 +190,16 @@ All reverse proxy configurations for the combined container must route the follo
 <Note>
 The combined container includes an embedded STUN server that still needs to be directly accessible on UDP port 3478.
 </Note>
+
+<Note>
+On a commercial-license install with traffic events enabled, also route `/flow.FlowService/` (gRPC, h2c) to `netbird-receiver:80`. See [Traffic events route (commercial license)](#traffic-events-route-commercial-license).
+</Note>
+
+<Note>
+The `/api/*` route also serves the [MCP server](/selfhosted/maintenance/mcp-server) and its OAuth sign-in. If your proxy answers unknown paths with `200` and an HTML page instead of `404`, also route `/.well-known/oauth-protected-resource/api/mcp`, `/.well-known/oauth-authorization-server/api/mcp/auth` and `/.well-known/openid-configuration/api/mcp/auth` to management. Do not route all of `/.well-known/`. See [Reverse Proxy](/selfhosted/maintenance/mcp-server#reverse-proxy) on the MCP page.
+</Note>
+
+To keep the dashboard and the API off the internet while clients keep working, see [Keep the Self-Hosted Dashboard and API Private](/selfhosted/maintenance/private-management-plane).
 
 ### Docker Compose for External Proxy (Combined)
 
@@ -510,6 +607,65 @@ location ~ ^/(api|oauth2)/ {
 
 ---
 
+#### Traffic events route (commercial license)
+
+With traffic events enabled (the installer's `Enable traffic flow` prompt, or `getting-started-enterprise.sh --enable-traffic-events`), clients send them to `/flow.FlowService/`. If you replace the installer's Traefik with Nginx, route that path to the receiver container. Without that route, the requests reach the dashboard, clients log `failed to send flow event to server: stream not initialized`, and no traffic events appear. With Nginx in Docker on the installer's `netbird` network, add this to the `server` block that listens on 443:
+
+```nginx
+# Traffic events
+location /flow.FlowService/ {
+    grpc_pass grpc://netbird-receiver:80;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+```
+
+On a deployment migrated with `migrate-to-enterprise.sh`, use `grpc_pass grpc://netbird-flow-receiver:80;` instead. With Nginx on the host, publish the receiver service (`receiver`, or `flow-receiver` on a migrated deployment) on localhost in the Compose override from the [port reference](#container-port-reference-combined), for example `'127.0.0.1:8082:80'`, and set `grpc_pass grpc://127.0.0.1:8082;`.
+
+---
+
+## Behind Cloudflare's proxy
+
+To put the NetBird server behind Cloudflare's proxy (the orange cloud), make the changes below, then close the direct path. Cloudflare decrypts the HTTPS it proxies, so it can read dashboard and REST API traffic. Management, Signal and peer traffic stay encrypted with the peers' WireGuard keys.
+
+### Cloudflare settings
+
+- **gRPC on**, under the zone's **Network** settings. While it is off, the dashboard loads but clients fail with `403 (Forbidden)` and `received unexpected content-type "text/html; charset=UTF-8"`.
+- **SSL/TLS encryption mode: Full (strict).** With **Flexible**, the sign-in loops and clients fail with `308 (Permanent Redirect)`.
+
+### Server changes
+
+Edit the server's configuration file (`config.yaml` in your install directory, or `config.yaml.enterprise` if it exists), then run `docker compose restart netbird-server`.
+
+**STUN.** Cloudflare does not proxy UDP 3478, so point clients at a STUN server they reach directly: preferably an [external relay](/selfhosted/maintenance/scaling/set-up-external-relays) with STUN on a DNS-only name, or a public STUN server of your choice, such as Cloudflare's (`stun:stun.cloudflare.com:3478`).
+
+```yaml
+server:
+  stuns:
+    - uri: "stun:stun-us.example.com:3478"   # your external relay's DNS-only name
+```
+
+**Client IPs.** Until the server trusts Cloudflare's [IP ranges](https://www.cloudflare.com/ips/), every peer's connection IP is a Cloudflare address, and so is the IP recorded on dashboard login audit events. Add them to `trustedHTTPProxies`:
+
+```yaml
+server:
+  reverseProxy:
+    trustedHTTPProxies:
+      - "172.30.0.10/32"    # your reverse proxy: the installer's Traefik
+      - "173.245.48.0/20"   # one line per Cloudflare range, IPv4 and IPv6
+```
+
+With the installer's Traefik, also add `--entrypoints.websecure.forwardedHeaders.trustedIPs=<ranges>` to the `traefik` service's `command:` and run `docker compose up -d traefik`. With Nginx, replace `172.30.0.10` in both `trustedPeers` and `trustedHTTPProxies` with the address `netbird-server` sees Nginx connect from.
+
+**Certificates.** Let's Encrypt's TLS-ALPN-01 challenge cannot pass Cloudflare's proxy. Use the DNS-01 challenge instead ([commercial-license stack](/selfhosted/enterprise/getting-started#traefik-cannot-issue-a-tls-certificate-behind-cloudflares-proxy)).
+
+### Close the direct path
+
+Proxying hides the server's address in DNS but does not block it. In the firewall in front of the server, such as a cloud security group (host rules miss Docker's published ports), allow TCP 80 and 443 only from Cloudflare's IP ranges. Every Cloudflare customer shares those ranges; zone-level [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate closes that gap.
+
+---
+
 ## Multi-Container Setup (Legacy)
 
 The following sections apply to NetBird installations from before v0.65.0 that use separate containers for management, signal, and relay. If you are running a new installation, use the [combined container templates above](#combined-container-setup-v0650).
@@ -536,6 +692,10 @@ All reverse proxy configurations must route the following endpoints:
 
 <Note>
 The `coturn` service still needs to be directly accessible on UDP port 3478 as it handles STUN/TURN traffic.
+</Note>
+
+<Note>
+The `/api/*` route also serves the [MCP server](/selfhosted/maintenance/mcp-server) and its OAuth sign-in. If your proxy answers unknown paths with `200` and an HTML page instead of `404`, also route `/.well-known/oauth-protected-resource/api/mcp`, `/.well-known/oauth-authorization-server/api/mcp/auth` and `/.well-known/openid-configuration/api/mcp/auth` to management. Do not route all of `/.well-known/`. See [Reverse Proxy](/selfhosted/maintenance/mcp-server#reverse-proxy) on the MCP page.
 </Note>
 
 ### Docker Compose for External Proxy (Multi-Container)
@@ -738,7 +898,7 @@ If you don't have Traefik set up yet, here's a complete example:
 ```yaml
 services:
   traefik:
-    image: traefik:v3.2
+    image: traefik:v3.7.18
     command:
       - "--api.insecure=true"
       - "--providers.docker=true"
@@ -747,6 +907,8 @@ services:
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.aliasHeadersStrategy=delete"
+      - "--entrypoints.websecure.http.aliasHeadersStrategy=delete"
       - "--certificatesresolvers.letsencrypt.acme.email=your-email@example.com"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
@@ -1475,4 +1637,4 @@ location /management.ProxyService/ {
 - Check that WebSocket routes have proper upgrade handling
 - Ensure coturn (STUN/TURN) is accessible on UDP port 3478
 
-For more help, see the [Troubleshooting guide](/selfhosted/troubleshooting) or reach out on [Slack](/slack-url).
+For more help, see the [Troubleshooting guide](/selfhosted/troubleshooting) or reach out on [Slack](/slack-url) or [Discord](/discord-url).

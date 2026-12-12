@@ -1,0 +1,121 @@
+export const description = 'Allow event streaming, EDR, and IdP sync integrations on a NetBird Enterprise server to reach endpoints on private or internal addresses.'
+
+# Integrations with Private Endpoints
+
+import {Note, Warning} from "@/components/mdx";
+
+Some integrations send requests from your NetBird server to a URL or host that an administrator enters in the dashboard. By default, the server refuses to send those requests to anything but public internet addresses. This stops someone with access to integration settings from using the server to reach services on its internal network, such as a database, an admin panel, or the cloud metadata endpoint.
+
+If your deployment talks to integration endpoints on your own network, for example a self-hosted FleetDM server or a log collector on a private address, turn the restriction off for that family of integrations with the environment variables on this page.
+
+## Which integrations are restricted
+
+Each family of integrations has its own variable, so you can allow private destinations for one without opening the others.
+
+| Variable | Integrations | Requests covered |
+| --- | --- | --- |
+| `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS` | Event streaming: Generic HTTP and Datadog | Event delivery, the test event sent when the integration is created or enabled, and the token request when Generic HTTP uses SSO authentication |
+| `NB_EDR_ALLOW_PRIVATE_DESTINATIONS` | EDR: SentinelOne and FleetDM | The connection check and the background sync of device status |
+| `NB_IDP_ALLOW_PRIVATE_DESTINATIONS` | IdP sync: Microsoft Entra ID and Google Workspace | Token requests, the connection check, and the background user and group sync |
+
+Traffic events are streamed by the enricher service, not by `netbird-server`. With traffic flow enabled, set `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS` on both. Set only on `netbird-server`, the test event and activity events reach the endpoint, but every traffic event is refused.
+
+Integrations that only talk to fixed vendor hosts (CrowdStrike Falcon, Huntress, Microsoft Intune) and integrations that only receive requests (SCIM and Okta SCIM provisioning) are not affected.
+
+## What counts as a private destination
+
+The server refuses an address unless it is a publicly routable unicast address. Refused addresses include:
+
+- Loopback (`127.0.0.0/8`, `::1`) and unspecified (`0.0.0.0`, `::`) addresses
+- Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and IPv6 unique local addresses `fc00::/7`)
+- Link-local addresses (`169.254.0.0/16`, `fe80::/10`), which include the cloud metadata endpoint `169.254.169.254`
+- Carrier-grade NAT (`100.64.0.0/10`), which is also the default NetBird overlay range
+- Multicast, broadcast, reserved, benchmarking, and documentation ranges
+- IPv6 addresses that embed one of the IPv4 addresses above (IPv4-mapped, NAT64, and 6to4)
+
+The check runs twice:
+
+- **When the integration is created or enabled.** Before it saves the integration, the server resolves the host and refuses it if any address it resolves to is private. The dashboard shows an error that contains `destination address is not allowed`.
+- **On every connection.** The server checks the address it actually connects to, so an endpoint cannot get around the check with an HTTP redirect or by changing its DNS record after it was saved. A refused background sync or event delivery fails with the same `destination address is not allowed` error in the logs of the service that sent it: `netbird-server`, or the enricher for traffic events.
+
+URLs must use `http` or `https`.
+
+<Note>
+If the server sends its outbound traffic through an HTTP proxy (`HTTPS_PROXY`), the proxy itself may be on a private address. The server then checks the integration's host by resolving its name instead.
+</Note>
+
+## Allow private destinations
+
+Set the variable for the integrations that need it to `true` on the services that send their requests:
+
+- `netbird-server`, for every variable.
+- The enricher service, for `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS` when traffic flow is enabled.
+
+In a [high availability](/selfhosted/maintenance/scaling/high-availability) deployment, set it on every Management instance and, for event streaming, on every enricher instance.
+
+Where the services are defined depends on how the deployment was installed:
+
+| Installed with | File to edit | Enricher service |
+| --- | --- | --- |
+| `getting-started-enterprise.sh` | `docker-compose.yml` | `enricher` |
+| `migrate-to-enterprise.sh` | `docker-compose.override.yml` | `flow-enricher` |
+
+1. Add the variable to the existing `environment:` list of each service, in the same style as the entries already there. For a self-hosted SIEM on your internal network, on a fresh installation (`docker-compose.yml`):
+
+   ```yaml
+   services:
+     netbird-server:
+       environment:
+         # existing entries stay as they are
+         - NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS=true
+     enricher:
+       environment:
+         # existing entries stay as they are
+         - NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS=true
+   ```
+
+   On a migrated deployment (`docker-compose.override.yml`), the entries use `key: value` form, and the enricher is `flow-enricher`:
+
+   ```yaml
+   services:
+     netbird-server:
+       environment:
+         # existing entries stay as they are
+         NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS: "true"
+     flow-enricher:
+       environment:
+         # existing entries stay as they are
+         NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS: "true"
+   ```
+
+   For EDR or IdP sync, add only `NB_EDR_ALLOW_PRIVATE_DESTINATIONS` or `NB_IDP_ALLOW_PRIVATE_DESTINATIONS` to `netbird-server`. A value in `.env` alone does not reach a service unless the Compose file passes it to the container.
+
+2. Recreate the containers you changed so they pick up the new environment. Name the enricher service from the table above:
+
+   ```bash
+   docker compose up -d netbird-server enricher
+   ```
+
+   `docker compose restart` keeps the old environment and does not apply the change.
+
+3. Create or enable the integration again in the dashboard. It should now pass the connection check.
+
+To confirm the variable reached each service, run this for `netbird-server` and for the enricher service:
+
+```bash
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(docker compose ps -q netbird-server)" | grep ALLOW_PRIVATE_DESTINATIONS
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(docker compose ps -q enricher)" | grep ALLOW_PRIVATE_DESTINATIONS
+```
+
+The value is read as a boolean: `true` or `1` turns the restriction off. An unset, empty, or unrecognized value keeps it on.
+
+<Warning>
+With a variable set to `true`, any user or service user with the Owner or Admin role, who can create and edit integrations, can make the server send requests to any address it can reach, including services on its internal network. Set only the variables your deployment needs.
+</Warning>
+
+## IdP sync endpoints
+
+For Microsoft Entra ID and Google Workspace, `NB_IDP_ALLOW_PRIVATE_DESTINATIONS` matters only when the vendor's own hosts resolve to private addresses on your network, for example through split-horizon DNS or a private endpoint. The endpoints themselves are fixed, and the variable does not change them:
+
+- **Microsoft Entra ID** syncs from Microsoft Graph at `graph.microsoft.com` or, for US Government tenants, `graph.microsoft.us`. Any other host is refused.
+- **Google Workspace** accepts only a service account key (`"type": "service_account"`) whose `token_uri` is a Google token endpoint, such as `https://oauth2.googleapis.com/token`, and whose `universe_domain`, if present, is `googleapis.com`. A key downloaded from the Google Cloud console meets these rules. A key that does not is refused when you save the integration, with an error naming the field.

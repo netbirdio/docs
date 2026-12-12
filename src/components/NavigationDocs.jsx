@@ -55,6 +55,7 @@ export const docsNavigation = [
                     { title: 'Windows', href: '/get-started/install/windows' },
                     { title: 'MacOS', href: '/get-started/install/macos' },
                     { title: 'Docker', href: '/get-started/install/docker' },
+                    { title: 'OpenShift', href: '/get-started/install/openshift' },
                     { title: 'iOS', href: '/get-started/install/ios' },
                     { title: 'tvOS', href: '/get-started/install/tvos' },
                     { title: 'Android', href: '/get-started/install/android' },
@@ -68,6 +69,7 @@ export const docsNavigation = [
                     { title: 'Proxmox VE', href: '/get-started/install/proxmox-ve' },
                     { title: 'Synology', href: '/get-started/install/synology' },
                     { title: 'TrueNAS', href: '/get-started/install/truenas' },
+                    { title: 'Unraid', href: '/get-started/install/unraid' },
                     { title: 'pfSense', href: '/get-started/install/pfsense' },
                     { title: 'OPNsense', href: '/get-started/install/opnsense' },
                     { title: 'OpenWrt', href: '/get-started/install/openwrt' },
@@ -81,6 +83,7 @@ export const docsNavigation = [
     {
         title: 'MANAGE NETBIRD',
         links: [
+            { title: 'Assistant', href: '/manage/assistant' },
             {
                 title: 'Control Center',
                 isOpen: false,
@@ -109,6 +112,26 @@ export const docsNavigation = [
                         title: 'MDM Deployment',
                         isOpen: false,
                         links: [
+                            {
+                                title: 'MDM Integration',
+                                href: '/client/mdm-integration',
+                            },
+                            {
+                                title: 'Enforce Settings on Windows',
+                                href: '/manage/peers/mdm-deployment/windows-mdm-policy',
+                            },
+                            {
+                                title: 'Enforce Settings on macOS',
+                                href: '/manage/peers/mdm-deployment/macos-mdm-policy',
+                            },
+                            {
+                                title: 'Enforce Settings on iOS',
+                                href: '/manage/peers/mdm-deployment/ios-mdm-policy',
+                            },
+                            {
+                                title: 'Enforce Settings on Android',
+                                href: '/manage/peers/mdm-deployment/android-mdm-policy',
+                            },
                             {
                                 title: 'Deploy with Group Policy (GPO)',
                                 href: '/manage/peers/mdm-deployment/windows-gpo-deployment',
@@ -144,6 +167,7 @@ export const docsNavigation = [
                     },
                     { title: 'Approve Peers', href: '/manage/peers/approve-peers' },
                     { title: 'SSH', href: '/manage/peers/ssh' },
+                    { title: 'VNC', href: '/manage/peers/vnc' },
                     { title: 'Lazy Connections', href: '/manage/peers/lazy-connection' },
                     { title: 'Remote Jobs', href: '/manage/peers/remote-jobs' },
                     { title: 'Auto Update', href: '/manage/peers/auto-update' },
@@ -171,6 +195,10 @@ export const docsNavigation = [
                                 title: 'Disable route when in the office',
                                 href: '/manage/access-control/posture-checks/connecting-from-the-office',
                             },
+                            {
+                                title: 'Requiring a device certificate',
+                                href: '/manage/access-control/posture-checks/device-certificates',
+                            },
                         ],
                     },
                     {
@@ -197,6 +225,10 @@ export const docsNavigation = [
                             {
                                 title: 'SentinelOne Singularity',
                                 href: '/manage/access-control/endpoint-detection-and-response/sentinelone-edr',
+                            },
+                            {
+                                title: 'Grace Period',
+                                href: '/manage/access-control/endpoint-detection-and-response/grace-period',
                             },
                             {
                                 title: 'Bypass Compliance',
@@ -260,6 +292,10 @@ export const docsNavigation = [
                     {
                         title: 'Bring Your Own Proxy',
                         href: '/manage/reverse-proxy/bring-your-own-proxy',
+                    },
+                    {
+                        title: 'OpenShift',
+                        href: '/manage/reverse-proxy/openshift',
                     },
                     {
                         title: 'Custom Domains',
@@ -368,6 +404,10 @@ export const docsNavigation = [
                         //                            { title: 'JumpCloud', href: '/manage/team/single-sign-on/jumpcloud' },
                         //                        ]
                     },
+                    {
+                        title: 'Sign-in Domains',
+                        href: '/manage/team/sign-in-domains',
+                    },
                 ],
             },
             {
@@ -406,6 +446,10 @@ export const docsNavigation = [
                             {
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
+                            },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
                             },
                         ],
                     },
@@ -476,6 +520,21 @@ export const docsNavigation = [
                 links: [{ title: 'Access Public API', href: '/manage/public-api' }],
             },
             {
+                title: 'MCP Server',
+                isOpen: false,
+                links: [
+                    { title: 'Overview', href: '/manage/mcp-server' },
+                    {
+                        title: 'Connect AI Clients',
+                        href: '/manage/mcp-server/connect-clients',
+                    },
+                    {
+                        title: 'Self-Hosted Setup',
+                        href: '/selfhosted/maintenance/mcp-server',
+                    },
+                ],
+            },
+            {
                 title: 'For Partners',
                 isOpen: false,
                 links: [
@@ -514,8 +573,13 @@ export const docsNavigation = [
                     { title: 'What is Agent Network?', href: '/agent-network' },
                     { title: 'How It Works', href: '/agent-network/how-it-works' },
                     { title: 'Quickstart', href: '/agent-network/quickstart' },
+                    {
+                        title: 'Existing Self-Hosted Deployment',
+                        href: '/agent-network/existing-self-hosted',
+                    },
                     { title: 'Providers', href: '/agent-network/providers' },
                     { title: 'Clusters', href: '/agent-network/clusters' },
+                    { title: 'Control Center', href: '/agent-network/control-center' },
                 ],
             },
             {
@@ -594,12 +658,24 @@ export const docsNavigation = [
                         href: '/selfhosted/enterprise/getting-started',
                     },
                     {
+                        title: 'Return to Community Edition',
+                        href: '/selfhosted/enterprise/return-to-community',
+                    },
+                    {
                         title: 'High Availability',
                         href: '/selfhosted/maintenance/scaling/high-availability',
                     },
                     {
+                        title: 'External Relays (Licensed)',
+                        href: '/selfhosted/enterprise/external-relays',
+                    },
+                    {
                         title: 'Grafana Dashboard',
                         href: '/selfhosted/enterprise/grafana-dashboard',
+                    },
+                    {
+                        title: 'Integrations with Private Endpoints',
+                        href: '/selfhosted/enterprise/private-destinations',
                     },
                 ],
             },
@@ -635,6 +711,14 @@ export const docsNavigation = [
                         href: '/selfhosted/maintenance/admin-cli',
                     },
                     {
+                        title: 'Peer Authentication',
+                        href: '/selfhosted/maintenance/peer-authentication',
+                    },
+                    {
+                        title: 'MCP Server',
+                        href: '/selfhosted/maintenance/mcp-server',
+                    },
+                    {
                         title: 'Scaling Your Deployment',
                         href: '/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment',
                         isOpen: false,
@@ -642,6 +726,10 @@ export const docsNavigation = [
                             {
                                 title: 'Set Up External Relays',
                                 href: '/selfhosted/maintenance/scaling/set-up-external-relays',
+                            },
+                            {
+                                title: 'Hairpin NAT and Split DNS',
+                                href: '/selfhosted/maintenance/scaling/hairpin-nat-and-split-dns',
                             },
                             {
                                 title: 'Migrate SQLite to PostgreSQL',
@@ -661,6 +749,10 @@ export const docsNavigation = [
                     { title: 'Upgrade', href: '/selfhosted/maintenance/upgrade' },
                     { title: 'Remove', href: '/selfhosted/maintenance/remove' },
                     { title: 'Reverse Proxy', href: '/selfhosted/reverse-proxy' },
+                    {
+                        title: 'Private Dashboard and API',
+                        href: '/selfhosted/maintenance/private-management-plane',
+                    },
                     {
                         title: 'Management SQLite Store',
                         href: '/selfhosted/maintenance/sqlite-store',
@@ -682,7 +774,7 @@ export const docsNavigation = [
                         href: '/selfhosted/maintenance/crowdsec',
                     },
                     {
-                        title: 'CrowdSec Dashboard Protection',
+                        title: 'CrowdSec AppSec',
                         href: '/selfhosted/maintenance/crowdsec-dashboard',
                     },
                 ],
@@ -866,6 +958,10 @@ export const docsNavigation = [
                         title: 'External IdP to Embedded IdP',
                         href: '/selfhosted/migration/external-to-embedded-idp',
                     },
+                    {
+                        title: 'MySQL to PostgreSQL',
+                        href: '/selfhosted/migration/mysql-to-postgresql',
+                    },
                 ],
             },
         ],
@@ -874,10 +970,13 @@ export const docsNavigation = [
         title: 'CLIENT',
         links: [
             { title: 'Desktop App', href: '/client/desktop-app' },
+            { title: 'nblink', href: '/client/nblink' },
             { title: 'Profiles', href: '/client/profiles' },
+            { title: 'Profile Ownership', href: '/client/profile-ownership' },
             { title: 'gRPC Daemon Socket', href: '/client/grpc-socket' },
             { title: 'HTTP/JSON Daemon Socket', href: '/client/json-socket' },
             { title: 'Environment Variables', href: '/client/environment-variables' },
+            { title: 'Local Metrics Endpoint', href: '/client/local-metrics' },
             { title: 'MDM Integration', href: '/client/mdm-integration' },
             {
                 title: 'Settings',
@@ -892,8 +991,12 @@ export const docsNavigation = [
                         href: '/client/connect-on-startup',
                     },
                     {
+                        title: 'Disable Firewall Configuration',
+                        href: '/client/disable-firewall',
+                    },
+                    {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
@@ -925,6 +1028,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/active-directory',
                     },
                     {
+                        title: 'Clientless Access to LLM APIs via Reverse Proxy',
+                        href: '/use-cases/remote-access/clientless-llm-api-access',
+                    },
+                    {
                         title: 'Clientless RDP for Third Parties',
                         href: '/use-cases/remote-access/clientless-rdp',
                     },
@@ -943,6 +1050,10 @@ export const docsNavigation = [
                     {
                         title: 'Reach Services on the Routing Peer',
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+                    },
+                    {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
                     },
                     {
                         title: 'Site-to-Site',
@@ -1023,6 +1134,16 @@ export const docsNavigation = [
                     },
                 ],
             },
+            {
+                title: 'Deployment',
+                isOpen: false,
+                links: [
+                    {
+                        title: 'Roll Out with MDM',
+                        href: '/use-cases/deployment/mdm-rollout',
+                    },
+                ],
+            },
             { title: 'Homelab', href: '/use-cases/homelab' },
         ],
     },
@@ -1050,6 +1171,10 @@ export const docsNavigation = [
                                 href: '/help/troubleshooting-client/android',
                             },
                             { title: 'iOS', href: '/help/troubleshooting-client/ios' },
+                            {
+                                title: 'Antivirus & EDR Alerts',
+                                href: '/help/troubleshooting-client/antivirus-alerts',
+                            },
                         ],
                     },
                     {
@@ -1091,6 +1216,10 @@ export const docsNavigation = [
                                 title: 'Pending approval',
                                 href: '/help/troubleshooting-account-access',
                             },
+                            {
+                                title: 'User in another account',
+                                href: '/help/troubleshooting-user-in-another-account',
+                            },
                             { title: 'IdP & SSO setup', href: '/manage/team/single-sign-on' },
                             { title: 'User provisioning', href: '/manage/team/idp-sync' },
                             {
@@ -1114,6 +1243,10 @@ export const docsNavigation = [
                             {
                                 title: 'Performance',
                                 href: '/help/troubleshooting-performance',
+                            },
+                            {
+                                title: 'Connection Drops',
+                                href: '/help/troubleshooting-connection-drops',
                             },
                             {
                                 title: 'Reverse Proxy',
@@ -1239,7 +1372,7 @@ export function NavigationDocs({ className }) {
                 <TopLevelNavItem href="https://github.com/netbirdio/netbird">
                     Github
                 </TopLevelNavItem>
-                <TopLevelNavItem href="/slack-url">Support</TopLevelNavItem>
+                <TopLevelNavItem href="/help/community-support">Support</TopLevelNavItem>
                 {docsNavigation.map((group, groupIndex) =>
                     group.featured ? (
                         <NavigationStateProvider key={group.title} index={groupIndex}>

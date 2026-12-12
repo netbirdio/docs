@@ -1,0 +1,74 @@
+# Stream Activity Events to Splunk
+
+Splunk's HTTP Event Collector (HEC) has two endpoints, and only one of them accepts the body that NetBird's [Generic HTTP](/manage/activity/event-streaming/generic-http) integration sends by default. This page sets up that one, `/services/collector/raw`, and explains why the other, `/services/collector/event`, needs a custom body template that loses events.
+
+## Prerequisites
+
+- A Splunk instance with the HTTP Event Collector enabled and an HEC token. See [Set up and use HTTP Event Collector](https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector) in the Splunk documentation.
+- The source type of that HEC token set to `netbird:activity`. Splunk then labels every NetBird event with it, and the search in Step 2 matches it.
+- An HEC endpoint that NetBird can reach. In a self-hosted deployment, the Management service sends the events, so it must be able to reach HEC.
+- If the HEC endpoint is HTTPS, a certificate on HEC that is issued for its hostname by a certificate authority that NetBird trusts. NetBird rejects Splunk's default HEC certificate. In a self-hosted deployment, a certificate from a private certificate authority works only after you add that authority to the trust store of the Management service.
+- No other Event Streaming integration enabled on the account. Disable any other one first: NetBird allows only one enabled integration at a time.
+
+## Step 1: Configure the Generic HTTP integration
+
+1. In the NetBird dashboard, go to **Integrations → Event Streaming**, find **Generic HTTP** and click **Connect Generic HTTP**.
+2. On the **General** tab, set the following, then click **Continue**:
+   - **Enter your Endpoint URL**: `https://YOUR-SPLUNK-HOST:8088/services/collector/raw`
+   - **Authentication**: **No Authentication**. The token goes in a header in the next step. The **Bearer Token** option sends `Authorization: Bearer ...`, which Splunk rejects.
+3. On the **Headers** tab, click **Add Header** and enter the following, then click **Continue**:
+   - Name: `Authorization`
+   - Value: `Splunk YOUR-HEC-TOKEN`
+4. On the **Body Template** tab, leave **Custom Body Template (optional)** off and click **Connect**.
+
+When you click **Connect**, NetBird sends a test event to Splunk. If the test fails, NetBird does not create the integration. The dashboard shows an error that starts with `Code 412` and ends with the reason. When Splunk answered, the reason is Splunk's answer in lower case, for example `body: {"text":"invalid token","code":4}`:
+
+| The error ends with | Cause |
+|---|---|
+| `token is required` (code 2) | The `Authorization` header is missing. |
+| `invalid authorization` (code 3) | The header value does not start with `Splunk`. |
+| `invalid token` (code 4) | The header value starts with `Splunk`, but the token after it is not a valid HEC token. |
+| `data channel is missing` (code 10) | Indexer acknowledgment is enabled on the HEC token. On the **Headers** tab, add a second header named `X-Splunk-Request-Channel` with a GUID of your choice as its value. |
+| `x509: certificate is not valid for any names` | HEC presents Splunk's default certificate. Configure HEC with a certificate issued for its hostname. |
+| `x509: certificate signed by unknown authority` | NetBird does not trust the certificate authority that issued the HEC certificate. Use a certificate from an authority that NetBird trusts. |
+
+## Step 2: Verify in Splunk
+
+Run this search in Splunk:
+
+```text
+sourcetype="netbird:activity"
+```
+
+The search returns the test event, with the message `integration test event for generic http endpoint`. Now change something in NetBird, for example create a group, and run the search again. The new event looks like this:
+
+```json
+{
+    "ID": 4949,
+    "Timestamp": "2026-12-07T13:49:36.091750587Z",
+    "Message": "group created",
+    "InitiatorID": "<user-id>",
+    "target_id": "<group-id>",
+    "meta": {},
+    "reference": "https://app.netbird.io/activity?id=4949"
+}
+```
+
+If the search finds nothing after **Connect** succeeded, check which index your HEC token writes to. When your Splunk user does not search that index by default, add it to the search: `index=YOUR-HEC-INDEX sourcetype="netbird:activity"`.
+
+Splunk extracts the fields of the event, so you can search on them. Values inside `meta` get a `meta.` prefix, for example `meta.zone_name` on a DNS zone event.
+
+<Note>
+    The test event uses the settings you just saved. Events from real activity can keep using the previous settings for up to five minutes after an edit (see [Delivery](/manage/activity/event-streaming#delivery)). After you change the integration, wait five minutes before you conclude that events are not arriving.
+</Note>
+
+## Why not the `/services/collector/event` endpoint
+
+The `/services/collector/event` endpoint rejects NetBird's default body with `no data` (code 5), so it needs a [custom body template](/manage/activity/event-streaming/generic-http#custom-body-template-optional) that wraps each event in an `event` key. Don't use a custom body template for Splunk. The body template does not escape values for JSON, which causes two problems:
+
+- **Events never reach Splunk.** A value that contains a tab, a line break, or a backslash that does not start a valid JSON escape makes the body invalid JSON. For example, events about a DNS zone named `CORP\Engineering` never arrive. Splunk answers `invalid data format` (code 6) with HTTP 400, NetBird does not retry, and the event never reaches Splunk. It stays in NetBird's audit events log (see [Delivery](/manage/activity/event-streaming#delivery)). The test event cannot catch this, because its values contain none of these characters.
+- **Values change.** A backslash that does start a valid JSON escape is turned into that character: `C:\new` arrives with a line break in place of `\n`. The characters `&`, `<`, `>`, `"` and `+` arrive HTML-escaped, for example `R&D+ops` as `R&amp;D&#43;ops`.
+
+The default body has neither problem: NetBird encodes it as JSON itself, and the same values arrive unchanged on `/services/collector/raw`.
+
+If you move an existing integration from a custom body template to the default body, update your saved searches and alerts: the fields no longer have the names your template gave them. With the default body they are the fields in the example in Step 2: `ID`, `Timestamp`, `Message`, `InitiatorID`, `target_id`, `reference` and `meta`. A template that inserts the whole `{{.Meta}}` map gets it as one text value; with the default body, Splunk extracts its values as `meta.` fields.

@@ -16,10 +16,6 @@ const withMDX = nextMDX({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    // Emit a self-contained server (.next/standalone) with a traced, minimal
-    // node_modules, so the Docker image ships just the server + static assets
-    // instead of the full source and dependency tree.
-    output: 'standalone',
     assetPrefix: undefined,
     reactStrictMode: true,
     pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
@@ -27,7 +23,12 @@ const nextConfig = {
         return [
             {
                 source: '/slack-url',
-                destination: 'https://join.slack.com/t/netbirdio/shared_invite/zt-43j76787p-otf3d0nMcJHAQYx46H3jsg',
+                destination: 'https://join.slack.com/t/netbirdio/shared_invite/zt-4bkyz66cn-Bs~A8lAgIPii5bDl6QUXyA',
+                permanent: false,
+            },
+            {
+                source: '/discord-url',
+                destination: 'https://discord.gg/mFhRpjFpMB',
                 permanent: false,
             },
             {
@@ -482,17 +483,22 @@ const nextConfig = {
             // documentation redirects for integrations
             {
                 source: '/how-to/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/manage/integrations/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/client/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
+                permanent: true,
+            },
+            {
+                source: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
@@ -910,7 +916,12 @@ const nextConfig = {
             },
             {
                 source: '/selfhosted/activity-mysql-store',
-                destination: '/selfhosted/maintenance/activity-mysql-store',
+                destination: '/selfhosted/maintenance/activity-postgres-store',
+                permanent: true,
+            },
+            {
+                source: '/selfhosted/maintenance/activity-mysql-store',
+                destination: '/selfhosted/maintenance/activity-postgres-store',
                 permanent: true,
             },
             {
