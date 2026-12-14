@@ -1,0 +1,260 @@
+import {Note} from "@/components/mdx";
+
+export const description = 'Install self-hosted NetBird on Kubernetes with the netbird Helm chart: credentials, a values file for one host name, the install, and how to verify and upgrade it.'
+
+# Install NetBird on Kubernetes with Helm
+
+On Kubernetes, install the `netbird` Helm chart instead of the [Quickstart Guide](/selfhosted/selfhosted-quickstart)'s Docker Compose setup.
+
+Throughout the page the example deployment uses the host name `netbird.example.com`, a Helm release named `netbird`, and a namespace named `netbird`.
+
+## What the chart installs
+
+The chart installs four workloads:
+
+| Workload | Kind | What it does |
+| --- | --- | --- |
+| `netbird-management` | Deployment | The Management service: the API, the peer configuration, and the built-in identity provider. |
+| `netbird-signal` | Deployment | The Signal service, which peers use to negotiate direct connections. |
+| `netbird-relay` | Deployment | The Relay service, which carries traffic for peers that cannot connect directly. It also answers STUN requests. |
+| `netbird-dashboard` | Deployment | The web dashboard. |
+
+Management keeps its data in SQLite on a 1 GiB PersistentVolumeClaim named `netbird-management`.
+
+The chart does not install an ingress controller or issue certificates.
+
+## Prerequisites
+
+The chart sets up none of this. Before you install, your cluster needs:
+
+- Kubernetes 1.24 or newer and Helm 3.12 or newer.
+- An ingress controller that serves HTTPS for your host name with a valid certificate. The example values on this page are for Traefik.
+- A DNS record for your host name that points at the ingress controller.
+- `3478/udp` reachable from your peers, for STUN. Kubernetes Ingress does not carry UDP, so the chart exposes STUN through a separate `LoadBalancer` Service, and your cluster must give that Service an external address.
+- A default StorageClass, for the Management volume.
+
+## 1. Create the namespace and the credentials
+
+The chart does not generate credentials. Create them once, before the first install, and keep them. A new datastore encryption key makes the stored data unreadable.
+
+```bash
+kubectl create namespace netbird
+kubectl --namespace netbird create secret generic netbird-external-credentials \
+  --from-literal=datastore-encryption-key="$(openssl rand -base64 32)" \
+  --from-literal=idp-session-cookie-encryption-key="$(openssl rand -hex 16)" \
+  --from-literal=relay-auth-secret="$(openssl rand -base64 32)"
+```
+
+## 2. Write the values file
+
+Save the following as `values.yaml` and replace every `netbird.example.com` with your host name.
+
+```yaml
+dashboard:
+  config:
+    api:
+      httpEndpoint: https://netbird.example.com
+      grpcEndpoint: https://netbird.example.com
+    auth:
+      authority: https://netbird.example.com/oauth2
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+    hosts:
+      - host: netbird.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+backend:
+  split:
+    management:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      config:
+        dataStoreEncryptionKeyRef:
+          name: netbird-external-credentials
+          key: datastore-encryption-key
+        stuns:
+          - proto: udp
+            uri: stun:netbird.example.com:3478
+        relay:
+          addresses:
+            - rels://netbird.example.com:443
+        signal:
+          proto: https
+          uri: netbird.example.com:443
+        embeddedIdp:
+          issuer: https://netbird.example.com/oauth2
+          sessionCookieEncryptionKeyRef:
+            name: netbird-external-credentials
+            key: idp-session-cookie-encryption-key
+        reverseProxy:
+          trustedPeers:
+            - 10.42.0.0/16
+      ingress:
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /api
+                  pathType: Prefix
+                - path: /oauth2
+                  pathType: Prefix
+                - path: /ws-proxy/management
+                  pathType: Prefix
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /management.ManagementService
+                  pathType: Prefix
+                - path: /management.ProxyService
+                  pathType: Prefix
+    signal:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      ingress:
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /signalexchange.SignalExchange
+                  pathType: Prefix
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /ws-proxy/signal
+                  pathType: Prefix
+    relay:
+      config:
+        exposedAddress: rels://netbird.example.com:443
+        authSecretRef:
+          name: netbird-external-credentials
+          key: relay-auth-secret
+        stun:
+          enabled: true
+      stunService:
+        enabled: true
+      ingress:
+        enabled: true
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+        hosts:
+          - host: netbird.example.com
+            paths:
+              - path: /relay
+                pathType: Prefix
+```
+
+Four parts of this file depend on your cluster:
+
+- **Ingress controller.** The `className` and the `traefik.ingress.kubernetes.io` annotations are for Traefik. Management and Signal serve gRPC, and the `serversscheme: h2c` annotation tells Traefik to speak HTTP/2 to them. For another controller, start from the matching example in the [chart repository](https://github.com/netbirdio/helms/tree/main/charts/netbird/examples), such as `nginx-ingress` or `istio`.
+- **TLS.** The example assumes that Traefik already serves a valid certificate for `netbird.example.com` on its `websecure` entry point. If your certificates come from a certificate resolver or a TLS Secret, add the annotation or `tls` block your setup needs to each ingress.
+- **STUN.** `stunService.enabled` creates a `LoadBalancer` Service named `netbird-relay-stun` on `3478/udp`. The host name in `stuns` must resolve to the address of that Service. The example assumes that the ingress controller and that Service share one address. If they get different addresses, set a separate host name in `stuns` and point it at that Service.
+- **Trusted proxy addresses.** Management reads a peer's address from the `X-Forwarded-For` header, and `trustedPeers` lists the proxies (not NetBird peers) it accepts that header from. Replace `10.42.0.0/16` with the address range of your ingress controller's pods. With the list empty, Management accepts the header from any client, so a client can choose the address NetBird records for it. The ingress controller can only pass on the address it sees: if the load balancer in front of it replaces the peer's address with its own, NetBird records that address for every peer.
+
+The example uses the identity provider built into Management, so you do not need an external one.
+
+<Note>
+Peers hold long-lived connections to Management and Signal. With Traefik's default read timeout on the `websecure` entry point, each peer's Signal connection is reset and its Management job stream disconnects about once a minute. The NetBird client logs `disconnected from the Signal service` and `job stream disconnected` each time, and reconnects. Set that read timeout to `0` with the Traefik argument `--entryPoints.websecure.transport.respondingTimeouts.readTimeout=0`, as the [Traefik configuration of the Docker Compose install](/selfhosted/maintenance/configuration-files) does.
+</Note>
+
+## 3. Install the chart
+
+```bash
+helm upgrade --install netbird oci://ghcr.io/netbirdio/helm-charts/netbird \
+  --namespace netbird \
+  -f values.yaml \
+  --wait --timeout 10m
+```
+
+Use the same command later to apply a changed `values.yaml`.
+
+## 4. Verify the installation
+
+Check that every pod is running:
+
+```bash
+kubectl --namespace netbird get pods
+```
+
+```
+NAME                                  READY   STATUS    RESTARTS   AGE
+netbird-dashboard-<id>                1/1     Running   0          2m
+netbird-management-<id>               1/1     Running   0          2m
+netbird-relay-<id>                    1/1     Running   0          2m
+netbird-signal-<id>                   1/1     Running   0          2m
+```
+
+Then check that the STUN Service has an external address, and that it is the address your STUN host name resolves to:
+
+```bash
+kubectl --namespace netbird get service netbird-relay-stun
+```
+
+After steps 5 and 6, `netbird status` on a client confirms that the install works.
+
+## 5. Create the first user
+
+The chart deploys NetBird without any users. Open `https://netbird.example.com` and create the owner account, as described in [Initial setup](/selfhosted/selfhosted-quickstart#initial-setup-onboarding).
+
+## 6. Connect a peer
+
+In the dashboard, create a [setup key](/manage/peers/register-machines-using-setup-keys). On a machine with the [NetBird client installed](/get-started/install), connect to your server:
+
+```bash
+netbird up --management-url https://netbird.example.com --setup-key <SETUP KEY>
+```
+
+`netbird status` then shows `Management: Connected`, `Signal: Connected`, and `Relays: 2/2 Available`. `2/2` counts the Relay service and its STUN endpoint; `netbird status -d` lists them as `rels://netbird.example.com:443` and `stun:netbird.example.com:3478`.
+
+## Upgrade
+
+Each chart version installs one NetBird release by default. To move to a newer chart, run the command from [step 3](#3-install-the-chart) again. Kubernetes stops the old Management pod before it starts the new one. The API is unavailable until the new pod is ready. Peers reconnect on their own and keep their NetBird IPs. Connections that go through the Relay are interrupted while the Relay pod restarts; direct connections between peers are not.
+
+Keep the `netbird-external-credentials` Secret unchanged between upgrades.
+
+## Uninstall
+
+`helm uninstall` leaves the `netbird-management` PersistentVolumeClaim and the `netbird-external-credentials` Secret in place. If you install the chart again with the same values, NetBird comes back with its users, peers, and settings. Delete the claim yourself when you no longer need the data.
+
+## Next steps
+
+- To make your cluster's workloads reachable over NetBird, install the [NetBird Kubernetes operator](/use-cases/kubernetes).
+- To add users from your own identity provider, see [Identity providers](/selfhosted/identity-providers).
+- To run NetBird with the Enterprise Commercial License on this install, see [Run NetBird Enterprise on Kubernetes with Helm](/selfhosted/enterprise/helm).
+
+## In short
+
+- Create the `netbird-external-credentials` Secret once and keep it.
+- Put your host name in every endpoint of `values.yaml`, and route it through your ingress controller with a valid certificate.
+- Expose `3478/udp` for STUN through the `netbird-relay-stun` Service.
+- Install and upgrade with the same `helm upgrade --install` command.
