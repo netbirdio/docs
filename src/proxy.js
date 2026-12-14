@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 
 // Client-side navigations fetch page props from /_next/data/<buildId>/api/....json.
-// Vercel's routing applies the /api/:path* -> /ipa/:path* rewrite from
-// next.config.mjs to those requests but loses the data-request context and
-// serves the page HTML instead of the props JSON
+// Vercel's routing applies the rewrites from next.config.mjs (/ ->
+// /introduction, /api/:path* -> /ipa/:path*) to those requests but loses the
+// data-request context and serves the page HTML instead of the props JSON
 // (https://github.com/vercel/next.js/issues/39669), so the router never
 // receives pageProps. Proxy rewrites keep data-request semantics, so map
-// /api/* to /ipa/* here for data requests only; regular page requests fall
+// those paths here for data requests only; regular page requests fall
 // through to the config rewrites, and the /ipa -> /api canonical redirect
 // is unchanged.
 function rewriteApiDataRequest(req) {
@@ -19,13 +19,20 @@ function rewriteApiDataRequest(req) {
     if (url.pathname.startsWith('/_next/data/')) {
         // Raw data-request path, in case the runtime matches it un-normalized.
         // Bare api.json maps to ipa/introduction.json to mirror the /api ->
-        // /ipa/introduction rewrite; there is no /ipa index page.
+        // /ipa/introduction rewrite; there is no /ipa index page. index.json
+        // maps to introduction.json to mirror the / -> /introduction rewrite.
         url.pathname = url.pathname
+            .replace(
+                /^(\/_next\/data\/[^/]+)\/index\.json$/,
+                '$1/introduction.json',
+            )
             .replace(
                 /^(\/_next\/data\/[^/]+)\/api\.json$/,
                 '$1/ipa/introduction.json',
             )
             .replace(/^(\/_next\/data\/[^/]+)\/api\//, '$1/ipa/');
+    } else if (url.pathname === '/') {
+        url.pathname = '/introduction';
     } else if (url.pathname === '/api') {
         url.pathname = '/ipa/introduction';
     } else if (url.pathname.startsWith('/api/')) {

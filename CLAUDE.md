@@ -8,7 +8,7 @@ Documentation website for [NetBird](https://netbird.io), an open-source WireGuar
 
 There is no test suite in this project. Validate changes with `npm run build`.
 
-`package-lock.json` is committed, so installs are pinned. When you change dependencies in `package.json`, regenerate the lockfile (`npm install`) and commit it in the same change — otherwise local, CI, and Docker builds resolve different trees.
+`package-lock.json` is committed, so installs are pinned. When you change dependencies in `package.json`, regenerate the lockfile (`npm install`) and commit it in the same change — otherwise local, CI, and Vercel builds resolve different trees.
 
 ## Common Commands
 
@@ -16,7 +16,7 @@ There is no test suite in this project. Validate changes with `npm run build`.
 npm install              # Install dependencies
 npm run dev              # Start dev server (also runs gen:edit-routes, gen:last-updated, gen:sitemap)
 npm run build            # Production build (also runs gen:edit-routes, gen:last-updated, gen:sitemap)
-npm run start            # Serve the production build (warns under `output: 'standalone'` — safe to ignore locally; prod runs `node server.js` from `.next/standalone`)
+npm run start            # Serve the production build locally (production is built and served by Vercel)
 npm run lint             # ESLint (next/core-web-vitals) on src/
 npm run lint:mdx         # Check MDX heading structure (scripts/lint-mdx-headings.mjs)
 npm run gen              # Regenerate API docs from NetBird OpenAPI spec (requires a Go toolchain: runs `go run .` in generator/ to expand the spec)

@@ -447,6 +447,10 @@ export const docsNavigation = [
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
                             },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
+                            },
                         ],
                     },
                 ],
@@ -668,6 +672,10 @@ export const docsNavigation = [
                     {
                         title: 'Grafana Dashboard',
                         href: '/selfhosted/enterprise/grafana-dashboard',
+                    },
+                    {
+                        title: 'Integrations with Private Endpoints',
+                        href: '/selfhosted/enterprise/private-destinations',
                     },
                 ],
             },
@@ -988,7 +996,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
@@ -1042,6 +1050,10 @@ export const docsNavigation = [
                     {
                         title: 'Reach Services on the Routing Peer',
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+                    },
+                    {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
                     },
                     {
                         title: 'Site-to-Site',

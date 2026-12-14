@@ -16,10 +16,6 @@ const withMDX = nextMDX({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    // Emit a self-contained server (.next/standalone) with a traced, minimal
-    // node_modules, so the Docker image ships just the server + static assets
-    // instead of the full source and dependency tree.
-    output: 'standalone',
     assetPrefix: undefined,
     reactStrictMode: true,
     pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
@@ -487,17 +483,22 @@ const nextConfig = {
             // documentation redirects for integrations
             {
                 source: '/how-to/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/manage/integrations/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
                 source: '/client/enable-post-quantum-cryptography',
-                destination: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
+                permanent: true,
+            },
+            {
+                source: '/client/post-quantum-cryptography',
+                destination: '/client/post-quantum-key-exchange',
                 permanent: true,
             },
             {
