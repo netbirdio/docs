@@ -83,6 +83,7 @@ export const docsNavigation = [
     {
         title: 'MANAGE NETBIRD',
         links: [
+            { title: 'Assistant', href: '/manage/assistant' },
             {
                 title: 'Control Center',
                 isOpen: false,
@@ -128,6 +129,10 @@ export const docsNavigation = [
                                 href: '/manage/peers/mdm-deployment/ios-mdm-policy',
                             },
                             {
+                                title: 'Enforce Settings on Android',
+                                href: '/manage/peers/mdm-deployment/android-mdm-policy',
+                            },
+                            {
                                 title: 'Deploy with Group Policy (GPO)',
                                 href: '/manage/peers/mdm-deployment/windows-gpo-deployment',
                             },
@@ -162,6 +167,7 @@ export const docsNavigation = [
                     },
                     { title: 'Approve Peers', href: '/manage/peers/approve-peers' },
                     { title: 'SSH', href: '/manage/peers/ssh' },
+                    { title: 'VNC', href: '/manage/peers/vnc' },
                     { title: 'Lazy Connections', href: '/manage/peers/lazy-connection' },
                     { title: 'Remote Jobs', href: '/manage/peers/remote-jobs' },
                     { title: 'Auto Update', href: '/manage/peers/auto-update' },
@@ -219,6 +225,10 @@ export const docsNavigation = [
                             {
                                 title: 'SentinelOne Singularity',
                                 href: '/manage/access-control/endpoint-detection-and-response/sentinelone-edr',
+                            },
+                            {
+                                title: 'Grace Period',
+                                href: '/manage/access-control/endpoint-detection-and-response/grace-period',
                             },
                             {
                                 title: 'Bypass Compliance',
@@ -436,6 +446,10 @@ export const docsNavigation = [
                             {
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
+                            },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
                             },
                         ],
                     },
@@ -659,6 +673,10 @@ export const docsNavigation = [
                         title: 'Grafana Dashboard',
                         href: '/selfhosted/enterprise/grafana-dashboard',
                     },
+                    {
+                        title: 'Integrations with Private Endpoints',
+                        href: '/selfhosted/enterprise/private-destinations',
+                    },
                 ],
             },
             {
@@ -691,6 +709,10 @@ export const docsNavigation = [
                     {
                         title: 'Admin CLI',
                         href: '/selfhosted/maintenance/admin-cli',
+                    },
+                    {
+                        title: 'Peer Authentication',
+                        href: '/selfhosted/maintenance/peer-authentication',
                     },
                     {
                         title: 'MCP Server',
@@ -974,7 +996,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
@@ -1006,6 +1028,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/active-directory',
                     },
                     {
+                        title: 'Clientless Access to LLM APIs via Reverse Proxy',
+                        href: '/use-cases/remote-access/clientless-llm-api-access',
+                    },
+                    {
                         title: 'Clientless RDP for Third Parties',
                         href: '/use-cases/remote-access/clientless-rdp',
                     },
@@ -1024,6 +1050,10 @@ export const docsNavigation = [
                     {
                         title: 'Reach Services on the Routing Peer',
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+                    },
+                    {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
                     },
                     {
                         title: 'Site-to-Site',
@@ -1213,6 +1243,10 @@ export const docsNavigation = [
                             {
                                 title: 'Performance',
                                 href: '/help/troubleshooting-performance',
+                            },
+                            {
+                                title: 'Connection Drops',
+                                href: '/help/troubleshooting-connection-drops',
                             },
                             {
                                 title: 'Reverse Proxy',
