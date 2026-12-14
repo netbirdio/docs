@@ -34,19 +34,8 @@ The chart installs none of the services in the right-hand column. You run Postgr
 The chart deploys the Traffic Events Logging workloads by default. A values file with only `edition: enterprise` and a license therefore does not install: the chart stops and asks for the receiver's address or a NATS server. You either give the chart what Traffic Events Logging needs, or turn it off. Step 2 has the values for both.
 
 <Note>
-**You cannot change the database with a values change alone.** Pointing a release that already holds data at PostgreSQL starts Management on an empty database: your peers are logged out, and your users, peers, and setup keys are no longer listed. The old data stays in the SQLite files on the volume. To add Traffic Events Logging to a release that already has users and peers, see [Add Traffic Events Logging to a release that holds data](#add-traffic-events-logging-to-a-release-that-holds-data).
+**You cannot change the database with a values change alone.** Pointing a release whose data is in SQLite at PostgreSQL starts Management on an empty database: your peers are logged out, and your users, peers, and setup keys are no longer listed. The old data stays in the SQLite files on the volume. To add Traffic Events Logging to a release whose data is in SQLite, see [Turn on Traffic Events Logging for a release on SQLite](#turn-on-traffic-events-logging-for-a-release-on-sqlite).
 </Note>
-
-### How an event travels
-
-With Traffic Events Logging, the release is a pipeline of four parts, and an event passes through them in this order:
-
-| Step | Part | What it does | Who runs it |
-| --- | --- | --- | --- |
-| 1 | Flow receiver (`netbird-flow-receiver`) | Peers send their traffic events to it over gRPC. It puts each event on a queue. | The chart |
-| 2 | NATS with JetStream | Holds the queue. | You |
-| 3 | Flow enricher (`netbird-flow-enricher`) | Takes events off the queue, adds details of the peers and resources involved, and writes them to the database. | The chart |
-| 4 | PostgreSQL | Stores the events. It is also Management's main database, so Management can show the events in the dashboard. | You |
 
 ## Prerequisites
 
@@ -95,7 +84,7 @@ Continue with [step 3](#3-install-or-upgrade).
 
 ### License and Traffic Events Logging
 
-On a new install, use this version directly. For a release that holds data, first follow [Add Traffic Events Logging to a release that holds data](#add-traffic-events-logging-to-a-release-that-holds-data).
+On a new install, use this version directly. For a release whose data is in SQLite, first follow [Turn on Traffic Events Logging for a release on SQLite](#turn-on-traffic-events-logging-for-a-release-on-sqlite).
 
 First create a Secret with the PostgreSQL connection string and the NATS URL. Replace the two example values with your own.
 
@@ -148,7 +137,7 @@ backend:
             key: store-dsn
 ```
 
-- `enterprise.nats` tells the flow receiver and the flow enricher where the queue is.
+- `enterprise.nats` tells the flow receiver and the flow enricher where your NATS server is.
 - `flowReceiver.config.address` is the address Management hands to peers. Peers send their events there, on the gRPC path `/flow.FlowService`.
 - `flowReceiver.ingress` routes that path, on the host name you already use, to the receiver.
 - `storeConfig` makes PostgreSQL Management's database.
@@ -222,15 +211,19 @@ To upgrade a release that runs the Community Edition:
 1. **Back up.** Snapshot the volume of the `netbird-management` PersistentVolumeClaim. Going back to the Community Edition after the upgrade is not supported on the chart, so restoring that backup is the way back.
 2. **Remove image pins, if you have any.** A `values.yaml` from the Community page has none: skip this step. If yours pins an image version or sets an image repository for Management, Signal, or the dashboard, remove those `tag`, `digest`, and `repository` lines. The chart stops on a Community `repository` or `tag`, with an error that ends in `clear its repository, tag and digest`. It does not stop on a `digest`: the pod then asks for an image that the Enterprise repository does not have.
 3. **Bring the Community release up to date.** Run the [upgrade of the Community page](/selfhosted/helm#upgrade). Management and Signal must already run the NetBird version that the Enterprise images are built on.
-4. **Follow sections 1 to 4 above**, from storing the license key to the verification, with the license-only version of `enterprise-values.yaml`. Use the license-only version even if PostgreSQL and NATS are ready: your data is in SQLite, and the Traffic Events Logging version starts Management on an empty PostgreSQL database.
+4. **Follow sections 1 to 4 above**, from storing the license key to the verification. Which version of `enterprise-values.yaml` you use depends on Management's database:
+   - **SQLite**, the default and what the Community page installs: use the license-only version, even if PostgreSQL and NATS are ready. The License and Traffic Events Logging version would start Management on an empty PostgreSQL database.
+   - **PostgreSQL**, if your `values.yaml` sets `storeConfig.engine: postgres`: there is no data to move. Use the License and Traffic Events Logging version, with that same database in the Secret's `store-dsn`. If your `values.yaml` has the connection string in `storeConfig.dsn`, remove that line and keep `engine: postgres`: `enterprise-values.yaml` sets `dsnRef`, and the chart stops when both are set.
 
 The `helm upgrade --install` command of [3. Install or upgrade](#3-install-or-upgrade) changes the existing workloads in place: Management keeps its volume, the `netbird-external-credentials` Secret keeps its values, and your peers need no new login.
 
-To add Traffic Events Logging after the upgrade, follow the next section.
+To add Traffic Events Logging to a release on SQLite after the upgrade, follow the next section.
 
-## Add Traffic Events Logging to a release that holds data
+## Turn on Traffic Events Logging for a release on SQLite
 
-A release that started with the license-only values, or as a Community install, keeps its data in SQLite files on the Management volume. Move most of that data into PostgreSQL before you switch `enterprise-values.yaml` to the Traffic Events Logging version.
+Traffic Events Logging needs PostgreSQL as Management's database: it does not work on SQLite. A release installed with the Community page's values or with the license-only values keeps its data in SQLite files on the Management volume. So before you switch `enterprise-values.yaml` to the License and Traffic Events Logging version, load `store.db`, `integrations.db`, and `access_logs.db` into PostgreSQL. Switching the values alone starts Management on an empty database.
+
+Before you start, you need an empty PostgreSQL database and a NATS server with JetStream, as in the [prerequisites](#prerequisites), and `pgloader` and `sqlite3` on your machine. Management is down from step 1 until step 4.
 
 1. Stop Management, so that the files no longer change. Management stays down until step 4:
 
@@ -264,7 +257,7 @@ A release that started with the license-only values, or as a Community install, 
 
    Then count the rows of each table in SQLite and in PostgreSQL. pgloader can fail a table and still exit 0, so a count that differs means that table did not load. `extra_settings` is in both `store.db` and `integrations.db`: compare its PostgreSQL count with `integrations.db`. Management keeps reading the other two files, `events.db` and `idp.db`, from the volume: leave them there.
 
-4. Create the `netbird-traffic-events` Secret and the Traffic Events Logging version of `enterprise-values.yaml` from [2. Add the Enterprise values](#2-add-the-enterprise-values), then run the command of [3. Install or upgrade](#3-install-or-upgrade). The upgrade starts Management again, now on PostgreSQL. Your peers reconnect on their own and do not log in again.
+4. Create the `netbird-traffic-events` Secret and the License and Traffic Events Logging version of `enterprise-values.yaml` from [2. Add the Enterprise values](#2-add-the-enterprise-values), then run the command of [3. Install or upgrade](#3-install-or-upgrade). The upgrade starts Management again, now on PostgreSQL. Your peers reconnect on their own and do not log in again.
 
 If you ran the upgrade without moving the data, your data is not lost: it is still in the SQLite files. Put the license-only version of `enterprise-values.yaml` back and run that command again. Peers that were running while Management used the empty database are logged out: run `netbird up` on each of them.
 
