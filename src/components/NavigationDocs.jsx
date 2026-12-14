@@ -659,6 +659,10 @@ export const docsNavigation = [
                         href: '/selfhosted/enterprise/getting-started',
                     },
                     {
+                        title: 'Kubernetes (Helm)',
+                        href: '/selfhosted/enterprise/helm',
+                    },
+                    {
                         title: 'Return to Community Edition',
                         href: '/selfhosted/enterprise/return-to-community',
                     },
