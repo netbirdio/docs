@@ -9,13 +9,13 @@ This guide walks you through adding the NetBird Reverse Proxy to an existing sel
 - Are running their services via Docker Compose
 </Note>
 
-## Why Traefik is required
+## Why this guide uses Traefik
 
-The NetBird proxy container manages its own TLS certificates (via Let's Encrypt or static files). This means the reverse proxy sitting in front of it **must not terminate TLS** - it needs to pass raw TLS connections through to the proxy container untouched.
+The NetBird proxy container manages its own TLS certificates (via Let's Encrypt or static files). Any reverse proxy sitting in front of it **must not terminate TLS** - it needs to pass raw TLS connections through to the proxy container untouched (**TLS passthrough**).
 
-This capability is called **TLS passthrough**, and among common reverse proxies, **only Traefik supports it** via its TCP routers. Other reverse proxies (Nginx, Caddy, Nginx Proxy Manager) terminate TLS themselves and cannot forward the raw encrypted connection, which breaks the proxy's certificate management.
+This guide configures **Traefik** because its TCP routers pass raw TLS through to `netbird-proxy` alongside the HTTP and gRPC routers for the NetBird management server and dashboard. Standard HTTP-only reverse proxy configurations (including the HTTP examples for Nginx, Caddy, and Nginx Proxy Manager) terminate TLS themselves and are not sufficient on their own. Other proxies with TCP/SNI passthrough - such as Nginx with the [`ngx_stream_ssl_preread_module`](https://nginx.org/en/docs/stream/ngx_stream_ssl_preread_module.html) stream module - can also forward raw TLS connections to `netbird-proxy`, but this guide covers only the Traefik setup.
 
-If your current deployment uses a reverse proxy other than Traefik, you'll need to switch before enabling this feature. See [Switching to Traefik](/selfhosted/external-reverse-proxy#traefik) for instructions.
+If your current deployment uses another reverse proxy and you want to follow this guide, switch to Traefik first using the [Traefik (Combined)](/selfhosted/external-reverse-proxy#traefik-combined) or [Traefik (Multi-Container)](/selfhosted/external-reverse-proxy#traefik-multi-container) templates.
 
 ## Overview of changes
 
@@ -37,7 +37,7 @@ If your current deployment uses a reverse proxy other than Traefik, you'll need 
 
 Before starting, ensure you have:
 
-- **Traefik** as your reverse proxy (see [Why Traefik is required](#why-traefik-is-required) above)
+- **Traefik** as your reverse proxy if you are following this guide's labels and dynamic configuration (see [Why this guide uses Traefik](#why-this-guide-uses-traefik) above)
 - **Latest NetBird images** - pull the latest version to ensure the management server and CLI support the reverse proxy feature and token creation
 - **A domain for the proxy** - preferably a dedicated domain such as `proxy.example.com`. It can share the NetBird server's domain, but that base hostname remains reserved for the dashboard and management server. Proxied services must use subdomains (e.g., `myapp.netbird.example.com`)
 - **Wildcard DNS capability** - ability to create a wildcard record such as `*.proxy.example.com` pointing to your server
@@ -53,15 +53,19 @@ This guide covers both the **combined container** setup (`netbirdio/netbird-serv
 ### Step 1: Backup current configuration
 
 ```bash
-# Create a backup directory
-mkdir -p netbird-backup-$(date +%Y%m%d)
-cd netbird-backup-$(date +%Y%m%d)
-
-# Backup configuration files
-cp ../docker-compose.yml .
-cp ../config.yaml . 2>/dev/null       # Combined container setup
-cp ../management.json . 2>/dev/null   # Multi-container setup
-cp ../*.env . 2>/dev/null || echo "No .env files found"
+# Run from the installation directory
+(
+  set -e
+  BACKUP_DIR="netbird-backup-$(date +%Y%m%d-%H%M%S)"
+  mkdir -m 700 "$BACKUP_DIR"
+  cp -p docker-compose.yml "$BACKUP_DIR/"
+  for file in config.yaml management.json traefik-dynamic.yaml .env *.env; do
+    if [ -f "$file" ]; then
+      cp -p "$file" "$BACKUP_DIR/"
+    fi
+  done
+  echo "Backup saved in $BACKUP_DIR"
+)
 ```
 
 ### Step 2: Generate a proxy access token
@@ -764,7 +768,7 @@ If you use the `extra_hosts` approach above, you **must** assign a static IP to 
 
 ## For users not on Traefik
 
-If your self-hosted deployment currently uses Nginx, Caddy, or another reverse proxy, you'll need to switch to Traefik before enabling the Reverse Proxy feature. See the [Traefik setup instructions](/selfhosted/external-reverse-proxy#traefik) for a step-by-step guide on configuring Traefik for your NetBird deployment.
+The labels and dynamic configuration in this guide assume Traefik for TLS passthrough. HTTP-only reverse proxy configurations (including the standard HTTP templates for Nginx, Caddy, and Nginx Proxy Manager) terminate TLS and are not sufficient on their own for `netbird-proxy`. If you are not operating your own TCP/SNI passthrough layer (such as Nginx's [`ngx_stream_ssl_preread_module`](https://nginx.org/en/docs/stream/ngx_stream_ssl_preread_module.html)), switch to Traefik using the [Traefik (Combined)](/selfhosted/external-reverse-proxy#traefik-combined) or [Traefik (Multi-Container)](/selfhosted/external-reverse-proxy#traefik-multi-container) setup instructions before following this guide.
 
 ## Environment variable reference
 
@@ -902,16 +906,19 @@ For a full explanation of TLS-ALPN-01 requirements, see [TLS-ALPN-01 requirement
 If you need to remove the proxy and revert to your previous configuration:
 
 ```bash
-# Stop all services
-docker compose down
-
-# Restore your backup
-cd netbird-backup-YYYYMMDD
-cp docker-compose.yml ../
-
-# Restart without the proxy
-cd ..
-docker compose up -d
+# Replace the timestamp with the one printed in Step 1
+(
+  set -e
+  BACKUP_DIR="netbird-backup-YYYYMMDD-HHMMSS"
+  test -f "$BACKUP_DIR/docker-compose.yml"
+  docker compose down
+  for file in "$BACKUP_DIR"/* "$BACKUP_DIR"/.env; do
+    if [ -f "$file" ]; then
+      cp -p "$file" .
+    fi
+  done
+  docker compose up -d
+)
 ```
 
 You can also revoke the proxy token to prevent the proxy from reconnecting:
