@@ -40,6 +40,7 @@ Include only the keys you mean to pin. A key you set is locked, even when you se
 | You want to | Set | What to know |
 | --- | --- | --- |
 | Make every device use your management server | [`managementURL`](#managementURL) to your server's URL | Pins the server, not the account: users can still sign out and in to another account on that server. |
+| Register devices without a user login | [`setupKey`](#setupKey) to a [setup key](/manage/peers/register-machines-using-setup-keys), and [`managementURL`](#managementURL) to your server | Windows and macOS only. Ignored unless `managementURL` is set too. Used whenever the server does not know the device, for as long as the key is in the policy. Local users can read the key. |
 | Make devices connect automatically at boot | [`disableAutoConnect`](#disableAutoConnect) to `false` | Users can still disconnect by hand. |
 | Make users connect by hand | [`disableAutoConnect`](#disableAutoConnect) to `true` | The client starts disconnected; the user clicks **Connect** or runs `netbird up`. |
 | Stop the NetBird app opening at login | [`disableAutostart`](#disableAutostart) to `true` | The background service still runs. A user can switch launch-at-login back on, but the app turns it off again the next time it starts. |
@@ -250,7 +251,7 @@ A policy pins the client's configuration. It does not make the tunnel mandatory:
 
 ## Policy keys reference
 
-The client recognizes 49 keys. They are grouped below by the job they do, starting with the ones nearly every rollout needs. A key that has no meaning on a platform (for example `allowServerSSH` on iOS) is ignored there, so one payload is safe to send to every platform.
+The client recognizes 50 keys. They are grouped below by the job they do, starting with the ones nearly every rollout needs. A key that has no meaning on a platform (for example `allowServerSSH` on iOS) is ignored there, so one payload is safe to send to every platform.
 
 Key names are camelCase in plist and app-configuration payloads. On Windows, the registry value names and the Group Policy templates use PascalCase (`ManagementURL`, `BlockInbound`); both forms are recognized, and names are matched without regard to case. In the Group Policy editor, each policy is named after its key in plain words, such as **Block inbound** for `blockInbound`.
 
@@ -266,15 +267,19 @@ The registry type for each key on Windows is on [Enforce settings on Windows](/m
 
 ### Server and startup keys
 
-Nearly every rollout sets `managementURL`. The other two keys decide whether NetBird connects, and whether its app opens, on their own.
+Nearly every rollout sets `managementURL`. `setupKey` registers the device without a user, and the other two keys decide whether NetBird connects, and whether its app opens, on their own.
 
 | Key | Type | What it does |
 | --- | --- | --- |
 | <span id="managementURL"></span>`managementURL` | string | The management server the client connects to, for example `https://api.netbird.io:443` for NetBird Cloud or `https://netbird.example.com:443` for a self-hosted server. Must start with `http://` or `https://`; a URL without a port gets `:443` (or `:80`) added. An invalid URL is logged and ignored, and the client keeps its previous server. |
+| <span id="setupKey"></span>`setupKey` | string | A [setup key](/manage/peers/register-machines-using-setup-keys) the client registers with when the management server does not know the device, so a new device joins your account on first start with no one signing in. This includes a device that was removed from your account or logged out. A device the server already knows never spends a use of it, so restarts do not use the key up. A key the server refuses, for example an expired, revoked, or used-up key, is tried once and logged as a warning; the client then waits for a sign-in, and tries again when the policy changes, the service restarts, or a user connects again. Ignored, with a warning in the log, unless the policy also sets [`managementURL`](#managementURL). Redacted in logs. Windows and macOS only. |
 | <span id="disableAutoConnect"></span>`disableAutoConnect` | boolean | `true`: the client does not connect when its service starts, so the user has to click **Connect** or run `netbird up`. `false`: pins [Connect on Startup](/client/connect-on-startup) on, so the client always connects at boot. |
 | <span id="disableAutostart"></span>`disableAutostart` | boolean | `true`: the desktop app does not open itself at login. The app removes its login entry (the Windows `Run` registry key or the macOS Login Item) every time it starts, and never creates one on a fresh install. The background service is not affected. Desktop app only. |
 
 - **`managementURL` pins the server, not the account.** NetBird Cloud serves every account from `https://api.netbird.io:443`, so on Cloud this key stops a user from pointing the client at another server, but not from signing in to another Cloud account. No key pins the account: even with `managementURL`, `disableProfiles`, and `disableUpdateSettings` all pinned, `netbird logout` followed by `netbird up --setup-key <key>` moves the device to another account on the same server. A device signed in to another account has no access to your resources, because your access policies do not apply to it.
+- **`setupKey` is readable by every local user**, and by every domain user when it comes from a domain Group Policy, which stores it on SYSVOL. Anyone who reads it can register other machines into your account. Use a reusable key with a usage limit that leaves room for devices registering again, since every registration spends a use, including one after a removal or a `netbird logout`. Give it a short expiry, and auto-groups that grant only what a new device needs. A one-off key enrolls only the first device that uses it.
+- **`setupKey` keeps a device in your account while it is in the policy.** A device whose peer you remove, or whose user runs `netbird logout`, registers again with the key, at the latest at its next service start or policy change. To take a device out for good, remove the key from its policy or revoke the key first.
+- **`setupKey` needs `managementURL` in the same policy.** The client sends the key to the management server the active profile uses, and without a pinned URL a user could point the profile at a server they run, which would receive the key and could register machines in your account. So the client ignores `setupKey`, and logs a warning, unless the policy also sets `managementURL`.
 - **`disableAutostart` only acts when the app starts.** The **Launch NetBird UI at Login** switch in the app's settings stays usable. A user who turns it back on gets the app at their next login, and the app removes the entry again as soon as it opens. Pushing `false` does not turn launch-at-login on; it only stops the app from removing the entry.
 
 ### Client app keys
