@@ -13,17 +13,28 @@ For smaller teams, SQLite is perfectly capable and migration is not required.
 
 ## Set Up PostgreSQL
 
-If you don't already have a PostgreSQL instance, you can run one in Docker:
+If you don't already have a PostgreSQL instance, you can run one in Docker on the same host. Attach it to the Docker network that `netbird-server` already uses so `netbird-server` can resolve the `postgres-server` hostname (Compose usually prefixes the network name with the project directory). First, list the networks attached to `netbird-server`:
 
 ```bash
+docker inspect netbird-server --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+```
+
+Set `NETBIRD_NETWORK` to your NetBird stack's network name from that output (if more than one network is listed, choose the stack's internal network), then start PostgreSQL on that network and bind port `5432` to `127.0.0.1` so `pgloader` on the host can connect over `localhost` while `netbird-server` connects privately over the shared Docker network:
+
+```bash
+NETBIRD_NETWORK="<netbird-network-name>"
+
 docker run -d \
   --name postgres-server \
+  --network "$NETBIRD_NETWORK" \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=password \
-  -p 5432:5432 \
+  -p 127.0.0.1:5432:5432 \
   -v postgres_data:/var/lib/postgresql/data \
   postgres:16
 ```
+
+If you use an existing or remote PostgreSQL server instead, substitute its reachable host and port in the `pgloader` connection strings and `config.yaml` DSNs below.
 
 <Warning>
 Replace the default `password` with a strong, unique password for production deployments.
@@ -31,9 +42,10 @@ Replace the default `password` with a strong, unique password for production dep
 
 ## Back Up the SQLite Store
 
-Before migrating, create a backup of your SQLite database:
+Before migrating, stop `netbird-server` and copy its SQLite files. Keep `netbird-server` stopped until the migration and `config.yaml` updates are finished. This prevents writes from being lost after the copy and ensures the final `docker compose up -d` starts the container with the updated bind-mounted `config.yaml` (`docker compose up -d` does not reload a bind-mounted file on an already-running container):
 
 ```bash
+docker compose stop netbird-server
 mkdir backup
 docker compose cp -a netbird-server:/var/lib/netbird/. backup/
 ```
@@ -64,6 +76,7 @@ LOAD DATABASE
 WITH include drop, create tables, create indexes, reset sequences
 
 CAST
+     column targets.id                                            to bigserial,
      column accounts.is_domain_primary_account                    to boolean,
      column accounts.settings_peer_login_expiration_enabled       to boolean,
      column accounts.settings_peer_inactivity_expiration_enabled  to boolean,
@@ -84,7 +97,7 @@ CAST
 ```
 
 <Note>
-Update the SQLite path and PostgreSQL connection string to match your environment.
+Update the SQLite path and PostgreSQL connection string to match your environment. Keep `column targets.id to bigserial` in the `CAST` list: if the SQLite `targets` table is empty at migration time, `pgloader` otherwise omits the auto-increment sequence default on `targets.id`, causing later reverse proxy service creation to fail.
 </Note>
 
 ## Run the Migration
@@ -115,6 +128,8 @@ Alternatively, you can pass the connection string as an environment variable ins
 ```
 
 ## Restart and Verify
+
+Start the stopped `netbird-server` container so it loads the updated configuration (if `netbird-server` was left running after a `config.yaml`-only edit, run `docker compose restart netbird-server` instead):
 
 ```bash
 docker compose up -d
@@ -172,7 +187,11 @@ Update the SQLite path and PostgreSQL connection string to match your environmen
 
 ### Run the Auth Migration
 
+If `netbird-server` is running, stop it and refresh `backup/idp.db` before running `pgloader` so writes made since the initial backup are included, and keep it stopped until `config.yaml` is updated:
+
 ```bash
+docker compose stop netbird-server
+docker compose cp -a netbird-server:/var/lib/netbird/idp.db backup/idp.db
 pgloader auth-sqlite.load
 ```
 
@@ -190,6 +209,8 @@ server:
 ```
 
 ### Restart and Verify
+
+Start the stopped container with the updated `authStore` configuration:
 
 ```bash
 docker compose up -d
@@ -226,7 +247,11 @@ Update the SQLite path and PostgreSQL connection string to match your environmen
 
 ### Run the Activity Migration
 
+If `netbird-server` is running, stop it and refresh `backup/events.db` before running `pgloader` so events recorded since the initial backup are included, and keep it stopped until `config.yaml` is updated:
+
 ```bash
+docker compose stop netbird-server
+docker compose cp -a netbird-server:/var/lib/netbird/events.db backup/events.db
 pgloader activity-sqlite.load
 ```
 
@@ -244,6 +269,8 @@ server:
 ```
 
 ### Restart and Verify
+
+Start the stopped container with the updated `activityStore` configuration:
 
 ```bash
 docker compose up -d
