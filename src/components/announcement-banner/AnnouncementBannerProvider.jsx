@@ -8,8 +8,7 @@ import {
   useState,
 } from 'react'
 
-const ANNOUNCEMENTS_URL =
-  'https://raw.githubusercontent.com/netbirdio/dashboard/main/announcements.json'
+const ANNOUNCEMENTS_URL = 'https://pkgs.netbird.io/announcements.json'
 const STORAGE_KEY = 'netbird-announcements'
 const CACHE_DURATION_MS = 30 * 60 * 1000
 

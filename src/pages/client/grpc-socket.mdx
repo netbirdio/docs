@@ -23,13 +23,28 @@ The HTTP/JSON gateway is optional. The gRPC socket is available whenever the Net
 | Linux and macOS | `unix:///var/run/netbird.sock` |
 | Windows         | `npipe://netbird`              |
 
-On Windows the daemon serves a named pipe. Which path that is depends on what the
-daemon may create: running as a service or elevated it serves
+On Windows the daemon serves a named pipe. Which path it uses depends on what the
+daemon may create. Running as the service or elevated, it serves
 `\\.\pipe\ProtectedPrefix\Administrators\netbird`, a namespace only administrators
-can create in, and otherwise it falls back to `\\.\pipe\netbird`. Clients try both
-and check who owns the pipe before using the plain name, so passing
-`npipe://netbird` is enough. Windows installations that predate the named pipe are
-migrated from `tcp://127.0.0.1:41731` automatically.
+and `SYSTEM` can create in. A daemon that can create that name serves only that name
+and does not fall back to `\\.\pipe\netbird`. After a restart it waits up to 3
+seconds for the protected name to free. If the name is still held after that, the
+daemon returns an error instead of serving the plain name. A daemon that cannot
+create the protected name, such as one a user runs in netstack mode, serves the
+plain `\\.\pipe\netbird` instead. Clients try both paths and check who owns the
+plain pipe before using it, so passing `npipe://netbird` is enough. Windows
+installations that predate the named pipe are migrated from `tcp://127.0.0.1:41731`
+automatically.
+
+<Note>
+  Since v0.85.0, the Windows daemon does not grant clients the create-instance right
+  on its pipe (`FILE_APPEND_DATA`). Open the pipe for reading and writing data, for
+  example `GENERIC_READ` with `FILE_WRITE_DATA`, not `GENERIC_WRITE`, which also
+  requests that right and is refused. The NetBird CLI and desktop app already do
+  this. A client older than v0.85.0 cannot connect to a v0.85.0 or later daemon, so
+  update the client and the daemon together. See [Windows
+  installation](/get-started/install/windows#updating-an-existing-installation).
+</Note>
 
 <Warning>
   **Security warning:** The default Unix socket allows read and write access for
@@ -117,20 +132,30 @@ only one group connect to the socket, see [Restrict daemon access to a
 group](/client/profile-ownership#restrict-daemon-access-to-a-group).
 
 Since 0.76.0 the following require root, or an administrator on Windows, because
-they decide who may obtain a shell on the machine:
+they decide who may obtain a shell on the machine, or reach the desktop of whoever
+is signed in to it. The VNC entries apply from 0.84.0:
 
 | Change | Refused when |
 | --- | --- |
 | Enable the NetBird SSH server | the caller is not privileged |
 | Enable SSH root login | the caller is not privileged |
 | Disable SSH authentication | the caller is not privileged |
-| Change the management URL | the caller is not privileged and that profile has the SSH server enabled |
-| Deregister the peer (logout) | the caller is not privileged and that profile has the SSH server enabled |
+| Enable the NetBird VNC server | the caller is not privileged |
+| Disable VNC connection approval | the caller is not privileged |
+| Change the management URL | the caller is not privileged and that profile has the SSH or VNC server enabled |
+| Deregister the peer (logout) | the caller is not privileged and that profile has the SSH or VNC server enabled |
 
-Only the direction that creates the capability is guarded. Turning the SSH server or
-root login off, and re-enabling SSH authentication, are always allowed, and restating a
-value that is already set is not a change, so an integration that submits a whole
-settings form does not start failing once an administrator enables SSH.
+The management URL and deregistration entries are guarded only while one of the
+servers is enabled, because that is when the management identity the profile points
+at decides who may open a shell or attach to the desktop. Repointing the profile,
+and deregistering the peer so its key can be registered elsewhere, are both ways to
+hand that decision to someone else.
+
+Only the direction that creates the capability is guarded. Turning the SSH server,
+root login or the VNC server off, re-enabling SSH authentication, and turning VNC
+connection approval back on are always allowed, and restating a value that is already
+set is not a change, so an integration that submits a whole settings form does not
+start failing once an administrator enables SSH or VNC.
 
 Removing a profile is not refused. An unprivileged caller removes it locally and the
 daemon skips the deregistration, which leaves the peer registered on the management
@@ -139,7 +164,8 @@ server rather than detached from it.
 A profile written before the SSH server flag existed counts as having it enabled,
 because the daemon reads an unset flag the same way the engine does. The management URL
 and deregistration guards therefore apply on those installations even though nobody
-enabled SSH explicitly.
+enabled SSH explicitly. The VNC server flag is read the other way: a profile without
+it counts as having the VNC server off, because the server shipped together with the flag.
 
 A refusal comes back as gRPC `PermissionDenied` carrying a `google.rpc.ErrorInfo`
 detail, so an integration can recognise it without parsing the message:
