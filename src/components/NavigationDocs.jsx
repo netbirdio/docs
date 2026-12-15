@@ -239,71 +239,77 @@ export const docsNavigation = [
                 ],
             },
             {
-                title: 'Networks',
+                title: 'Network Routing',
                 isOpen: false,
                 links: [
-                    { title: 'Overview', href: '/manage/networks' },
                     {
-                        title: 'How Routing Peers Work',
-                        href: '/manage/networks/how-routing-peers-work',
+                        title: 'Networks',
+                        isOpen: false,
+                        links: [
+                            { title: 'Overview', href: '/manage/networks' },
+                            {
+                                title: 'How Routing Peers Work',
+                                href: '/manage/networks/how-routing-peers-work',
+                            },
+                            {
+                                title: 'Sizing Routing Peers',
+                                href: '/manage/networks/sizing-routing-peers',
+                            },
+                            {
+                                title: 'Masquerade',
+                                href: '/manage/networks/masquerade',
+                            },
+                        ],
                     },
                     {
-                        title: 'Sizing Routing Peers',
-                        href: '/manage/networks/sizing-routing-peers',
+                        title: 'Exit Nodes',
+                        isOpen: false,
+                        links: [
+                            { title: 'Overview', href: '/manage/exit-nodes' },
+                            {
+                                title: 'Create and Manage',
+                                href: '/manage/exit-nodes/create-and-manage',
+                            },
+                            {
+                                title: 'Auto Apply and Client Selection',
+                                href: '/manage/exit-nodes/auto-apply-and-client-selection',
+                            },
+                            {
+                                title: 'Deployment Patterns',
+                                href: '/manage/exit-nodes/deployment-patterns',
+                            },
+                            {
+                                title: 'Security, DNS and Performance',
+                                href: '/manage/exit-nodes/security-dns-and-performance',
+                            },
+                            {
+                                title: 'Migrate from Network Routes',
+                                href: '/manage/exit-nodes/migrate-from-network-routes',
+                            },
+                        ],
                     },
                     {
-                        title: 'Masquerade',
-                        href: '/manage/networks/masquerade',
-                    },
-                ],
-            },
-            {
-                title: 'Exit Nodes',
-                isOpen: false,
-                links: [
-                    { title: 'Overview', href: '/manage/exit-nodes' },
-                    {
-                        title: 'Create and Manage',
-                        href: '/manage/exit-nodes/create-and-manage',
-                    },
-                    {
-                        title: 'Auto Apply and Client Selection',
-                        href: '/manage/exit-nodes/auto-apply-and-client-selection',
-                    },
-                    {
-                        title: 'Deployment Patterns',
-                        href: '/manage/exit-nodes/deployment-patterns',
-                    },
-                    {
-                        title: 'Security, DNS and Performance',
-                        href: '/manage/exit-nodes/security-dns-and-performance',
-                    },
-                    {
-                        title: 'Migrate from Network Routes',
-                        href: '/manage/exit-nodes/migrate-from-network-routes',
-                    },
-                ],
-            },
-            {
-                title: 'Routes',
-                isOpen: false,
-                links: [
-                    { title: 'Overview', href: '/manage/network-routes' },
-                    {
-                        title: 'Site-to-Site (legacy)',
-                        href: '/manage/network-routes/use-cases/site-to-site',
-                    },
-                    {
-                        title: 'Access Control',
-                        href: '/manage/network-routes/access-control',
-                    },
-                    {
-                        title: 'Overlapping Routes',
-                        href: '/manage/network-routes/overlapping-routes',
-                    },
-                    {
-                        title: 'Advanced Configuration',
-                        href: '/manage/network-routes/advanced-configuration',
+                        title: 'Routes',
+                        isOpen: false,
+                        links: [
+                            { title: 'Overview', href: '/manage/network-routes' },
+                            {
+                                title: 'Site-to-Site (legacy)',
+                                href: '/manage/network-routes/use-cases/site-to-site',
+                            },
+                            {
+                                title: 'Access Control',
+                                href: '/manage/network-routes/access-control',
+                            },
+                            {
+                                title: 'Overlapping Routes',
+                                href: '/manage/network-routes/overlapping-routes',
+                            },
+                            {
+                                title: 'Advanced Configuration',
+                                href: '/manage/network-routes/advanced-configuration',
+                            },
+                        ],
                     },
                 ],
             },
