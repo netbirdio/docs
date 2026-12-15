@@ -645,6 +645,7 @@ export const docsNavigation = [
         links: [
             { title: 'Quickstart Guide', href: '/selfhosted/selfhosted-quickstart' },
             { title: 'Automated Setup', href: '/selfhosted/automated-setup' },
+            { title: 'Kubernetes (Helm)', href: '/selfhosted/helm' },
             {
                 title: 'Commercial License',
                 isOpen: false,
@@ -656,6 +657,10 @@ export const docsNavigation = [
                     {
                         title: 'Getting Started',
                         href: '/selfhosted/enterprise/getting-started',
+                    },
+                    {
+                        title: 'Kubernetes (Helm)',
+                        href: '/selfhosted/enterprise/helm',
                     },
                     {
                         title: 'Return to Community Edition',

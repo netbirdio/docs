@@ -1,0 +1,363 @@
+import {Note} from "@/components/mdx";
+
+export const description = 'Install self-hosted NetBird on Kubernetes with the netbird Helm chart: credentials, a values file for one host name, the install, and how to verify and upgrade it.'
+
+# Install NetBird on Kubernetes with Helm
+
+The [Quickstart Guide](/selfhosted/selfhosted-quickstart) runs self-hosted NetBird with Docker Compose on a single VM. If your infrastructure is on Kubernetes, the `netbird` Helm chart runs the same server in your cluster instead.
+
+This page takes you from an empty namespace to a running server with one peer connected, in six steps.
+
+One example runs through the whole page. The host name is `netbird.example.com` and the ingress controller is Traefik. The namespace and the Helm release are both named `netbird` (a release is Helm's name for one installation of a chart).
+
+<Note>
+No Kubernetes cluster yet? Use the [Quickstart Guide](/selfhosted/selfhosted-quickstart). Its script sets up the reverse proxy and the certificate for you.
+</Note>
+
+## What the chart installs
+
+The chart installs four workloads:
+
+| Workload | Kind | What it does |
+| --- | --- | --- |
+| `netbird-management` | Deployment | The Management service: the API, the peer configuration, and the built-in identity provider. |
+| `netbird-signal` | Deployment | The Signal service, which peers use to negotiate direct connections. |
+| `netbird-relay` | Deployment | The Relay service, which carries traffic for peers that cannot connect directly. It also answers STUN requests, which peers send to discover their own public address. |
+| `netbird-dashboard` | Deployment | The web dashboard. |
+
+Management keeps its data in SQLite on a 1 GiB PersistentVolumeClaim named `netbird-management`. To keep its main database in PostgreSQL, see [Use PostgreSQL instead of SQLite](#use-postgresql-instead-of-sqlite).
+
+The chart does not install an ingress controller or issue certificates.
+
+## Prerequisites
+
+The chart sets up none of the following. Before you install, your cluster needs:
+
+- Kubernetes 1.24 or newer and Helm 3.12 or newer.
+- An ingress controller that serves HTTPS for your host name with a valid certificate. The example values on this page are for Traefik.
+- A DNS record for your host name that points at the ingress controller.
+- `3478/udp` reachable from your peers, for STUN. Kubernetes Ingress does not carry UDP, so the chart exposes STUN through a separate `LoadBalancer` Service, and your cluster must give that Service an external address.
+- A default StorageClass, for the Management volume.
+
+## 1. Create the namespace and the credentials
+
+The chart does not generate credentials. Create them once, before the first install, in a Secret named `netbird-external-credentials`:
+
+```bash
+kubectl create namespace netbird
+kubectl --namespace netbird create secret generic netbird-external-credentials \
+  --from-literal=datastore-encryption-key="$(openssl rand -base64 32)" \
+  --from-literal=idp-session-cookie-encryption-key="$(openssl rand -hex 16)" \
+  --from-literal=relay-auth-secret="$(openssl rand -base64 32)"
+```
+
+Keep this Secret, and do not run the command again for a later install or upgrade. A new datastore encryption key makes the stored data unreadable.
+
+## 2. Write the values file
+
+Save the following as `values.yaml` and replace every `netbird.example.com` with your host name. Four parts of the file also depend on your cluster. They are listed below the file: check each one before you install.
+
+```yaml
+dashboard:
+  config:
+    api:
+      httpEndpoint: https://netbird.example.com
+      grpcEndpoint: https://netbird.example.com
+    auth:
+      authority: https://netbird.example.com/oauth2
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+    hosts:
+      - host: netbird.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+backend:
+  split:
+    management:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      config:
+        dataStoreEncryptionKeyRef:
+          name: netbird-external-credentials
+          key: datastore-encryption-key
+        stuns:
+          - proto: udp
+            uri: stun:netbird.example.com:3478
+        relay:
+          addresses:
+            - rels://netbird.example.com:443
+        signal:
+          proto: https
+          uri: netbird.example.com:443
+        embeddedIdp:
+          issuer: https://netbird.example.com/oauth2
+          sessionCookieEncryptionKeyRef:
+            name: netbird-external-credentials
+            key: idp-session-cookie-encryption-key
+        reverseProxy:
+          trustedPeers:
+            - 10.42.0.0/16
+      ingress:
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /api
+                  pathType: Prefix
+                - path: /oauth2
+                  pathType: Prefix
+                - path: /ws-proxy/management
+                  pathType: Prefix
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /management.ManagementService
+                  pathType: Prefix
+                - path: /management.ProxyService
+                  pathType: Prefix
+    signal:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      ingress:
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /signalexchange.SignalExchange
+                  pathType: Prefix
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /ws-proxy/signal
+                  pathType: Prefix
+    relay:
+      config:
+        exposedAddress: rels://netbird.example.com:443
+        authSecretRef:
+          name: netbird-external-credentials
+          key: relay-auth-secret
+        stun:
+          enabled: true
+      stunService:
+        enabled: true
+      ingress:
+        enabled: true
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+        hosts:
+          - host: netbird.example.com
+            paths:
+              - path: /relay
+                pathType: Prefix
+```
+
+The four parts of `values.yaml` that depend on your cluster:
+
+- **Ingress controller.** The `className` and the `traefik.ingress.kubernetes.io` annotations are for Traefik. Management and Signal serve gRPC, and the `serversscheme: h2c` annotation tells Traefik to speak HTTP/2 to them. For another controller, start from the matching example in the [chart repository](https://github.com/netbirdio/helms/tree/main/charts/netbird/examples), such as `nginx-ingress` or `istio`.
+- **TLS.** The example assumes that Traefik already serves a valid certificate for `netbird.example.com` on its `websecure` entry point. If your certificates come from a certificate resolver or a TLS Secret, add the annotation or `tls` block your setup needs to each ingress.
+- **STUN.** `stunService.enabled` creates a `LoadBalancer` Service named `netbird-relay-stun` on `3478/udp`. The host name in `stuns` must resolve to the address of that Service. The example assumes that the ingress controller and that Service share one address. If they get different addresses, set a separate host name in `stuns` and point it at that Service.
+- **Trusted proxy addresses.** Management reads a peer's address from the `X-Forwarded-For` header, and `trustedPeers` lists the proxies it accepts that header from. Despite the name, these are proxies in front of Management, not NetBird peers. Replace `10.42.0.0/16` with the address range of your ingress controller's pods. Do not leave the list empty: Management then accepts the header from any client, so a client can choose the address NetBird records for it. The ingress controller can only pass on the address it sees: if the load balancer in front of it replaces the peer's address with its own, NetBird records that address for every peer.
+
+The example uses the identity provider built into Management, so you do not need an external one.
+
+<Note>
+**Set Traefik's read timeout on the `websecure` entry point to `0`**, with the argument `--entryPoints.websecure.transport.respondingTimeouts.readTimeout=0`. With the default timeout, each peer's long-lived connections to Signal and Management drop about once a minute, and the NetBird client logs `disconnected from the Signal service` and `job stream disconnected`.
+</Note>
+
+## 3. Install the chart
+
+```bash
+helm upgrade --install netbird oci://ghcr.io/netbirdio/helm-charts/netbird \
+  --namespace netbird \
+  -f values.yaml \
+  --wait --timeout 10m
+```
+
+Run this same `helm upgrade --install` command again whenever you change `values.yaml`.
+
+## 4. Verify the installation
+
+Check that every pod is running:
+
+```bash
+kubectl --namespace netbird get pods
+```
+
+```
+NAME                                  READY   STATUS    RESTARTS   AGE
+netbird-dashboard-<id>                1/1     Running   0          2m
+netbird-management-<id>               1/1     Running   0          2m
+netbird-relay-<id>                    1/1     Running   0          2m
+netbird-signal-<id>                   1/1     Running   0          2m
+```
+
+Then check that the STUN Service has an external address, and that it is the address your STUN host name resolves to:
+
+```bash
+kubectl --namespace netbird get service netbird-relay-stun
+```
+
+These two checks cover the cluster. The check that the whole install works is a connected peer, at the end of [step 6](#6-connect-a-peer).
+
+## 5. Create the first user
+
+The chart installs NetBird without any users. Open `https://netbird.example.com` and create the owner account, as described in [Initial setup](/selfhosted/selfhosted-quickstart#initial-setup-onboarding).
+
+## 6. Connect a peer
+
+In the dashboard, create a [setup key](/manage/peers/register-machines-using-setup-keys). On a machine with the [NetBird client installed](/get-started/install), connect to your server:
+
+```bash
+netbird up --management-url https://netbird.example.com --setup-key <SETUP KEY>
+```
+
+Then run `netbird status` on that machine. The install works when it shows `Management: Connected`, `Signal: Connected`, and `Relays: 2/2 Available`. `2/2` counts the Relay service and its STUN endpoint: `netbird status -d` lists them as `rels://netbird.example.com:443` and `stun:netbird.example.com:3478`.
+
+## Upgrade
+
+Each chart version installs one NetBird version by default. To move to a newer chart, run the `helm upgrade --install` command of [step 3](#3-install-the-chart) again, and leave the `netbird-external-credentials` Secret as it is.
+
+During the upgrade:
+
+- **The API is unavailable for a short time.** Kubernetes stops the old Management pod before it starts the new one, and the API is unavailable until the new pod is ready.
+- **Peers need no action.** They reconnect on their own and keep their NetBird IPs.
+- **Relayed connections are interrupted** while the Relay pod restarts. Direct connections between peers are not.
+
+## Use PostgreSQL instead of SQLite
+
+The install on this page keeps all of Management's data in SQLite files on its volume. That needs no other service, and you can stay with it. Management can also keep its main database in PostgreSQL: the accounts, users, peers, groups, policies, and setup keys. Traffic Events Logging in the [Enterprise edition](/selfhosted/enterprise/helm) needs PostgreSQL, and [Migrate from SQLite to PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql) lists the other reasons to choose it.
+
+Two things to know first:
+
+- **You run PostgreSQL.** The chart does not install it. You give the chart the connection string of a database that is empty.
+- **The volume stays.** Management still keeps the activity events and the built-in identity provider's data in SQLite files on the `netbird-management` volume. Only high availability in the Enterprise edition moves that data to PostgreSQL too.
+
+The procedure depends on whether NetBird is already installed.
+
+### On a new install
+
+Do this before [step 3](#3-install-the-chart).
+
+1. Create a Secret named `netbird-postgres` with the connection string. Replace the example value with your own.
+
+   ```bash
+   kubectl --namespace netbird create secret generic netbird-postgres \
+     --from-literal=store-dsn='host=postgres.example.internal user=netbird password=<PASSWORD> dbname=netbird port=5432 sslmode=require'
+   ```
+
+2. Add the `storeConfig` lines below to `values.yaml`. The file already has the `config` key under `backend.split.management`: put `storeConfig` under it, at the same level as `dataStoreEncryptionKeyRef`.
+
+   ```yaml
+   backend:
+     split:
+       management:
+         config:
+           storeConfig:
+             engine: postgres
+             dsnRef:
+               name: netbird-postgres
+               key: store-dsn
+   ```
+
+3. Continue with [step 3](#3-install-the-chart). After the install, check which database Management uses:
+
+   ```bash
+   kubectl --namespace netbird logs deployment/netbird-management | grep "store engine"
+   ```
+
+   One of the lines ends in `using Postgres store engine`. Another says `using sqlite as activity event store engine`: that one is expected, because the activity events stay in SQLite.
+
+### On an existing install
+
+<Note>
+**You cannot change the database with a values change alone.** Adding `storeConfig` to a release whose data is in SQLite starts Management on an empty database: your peers are logged out, and the dashboard lists none of your users, peers, or other objects. Move the data first, then change the values.
+</Note>
+
+You need an empty PostgreSQL database, and `pgloader` and `sqlite3` on your machine. Plan for downtime: Management is down from the first of the four steps below until the last.
+
+1. Stop Management and wait until its pod is gone, so that the files no longer change:
+
+   ```bash
+   kubectl --namespace netbird scale deployment netbird-management --replicas=0
+   kubectl --namespace netbird wait --for=delete pod \
+     -l app.kubernetes.io/name=netbird-management --timeout=120s
+   ```
+
+2. Copy the files off the volume, through a temporary pod that mounts the `netbird-management` claim:
+
+   ```bash
+   kubectl --namespace netbird run netbird-data --image=busybox:1.36 --restart=Never \
+     --overrides='{"spec":{"containers":[{"name":"netbird-data","image":"busybox:1.36","command":["sleep","3600"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"netbird-management"}}]}}'
+   kubectl --namespace netbird wait --for=condition=Ready pod/netbird-data
+   kubectl --namespace netbird cp netbird-data:/data backup
+   kubectl --namespace netbird delete pod netbird-data
+   ```
+
+   The `backup` folder in your current directory now holds the SQLite files. Keep it as your backup. Do not continue until the copy is complete: `kubectl cp` printed no error, and `ls -l backup` lists the `.db` files, `store.db` among them. If the copy failed, for example on a full disk, free the space and run this step again.
+
+3. With [pgloader](https://github.com/dimitri/pgloader), load the SQLite files below into your empty PostgreSQL database. A Community release has two of them, `store.db` and `access_logs.db`. An Enterprise release also has `integrations.db`. Load them in the order of the list below, with one pgloader run per SQLite file. Leave the other two files, `events.db` and `idp.db`, on the volume: Management keeps reading them there.
+
+   - **`store.db`:** use the pgloader file from [Migrate from SQLite to PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql).
+   - **`integrations.db`**, on an Enterprise release only: use the same pgloader file, but replace the lines of its `CAST` block with the boolean columns of `integrations.db`. This command prints one `CAST` line per column; join the lines with commas:
+
+     ```bash
+     sqlite3 backup/integrations.db "select '     column '||m.name||'.'||p.name||' to boolean' from sqlite_master m, pragma_table_info(m.name) p where m.type='table' and (lower(p.type) like '%bool%' or lower(p.type)='numeric')"
+     ```
+
+     The [chart's high availability guide](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/ha.md#turn-ha-on-for-a-running-release) names the pgloader errors that are harmless. Follow that part even without high availability.
+   - **`access_logs.db`**, on every release: use the same pgloader file without the `CAST` block.
+
+   Then count the rows of each table in SQLite and in PostgreSQL. pgloader can fail a table and still exit 0, so a count that differs means that table did not load. On an Enterprise release, the table `extra_settings` is in both `store.db` and `integrations.db`: compare its PostgreSQL count with `integrations.db`.
+
+4. Create the `netbird-postgres` Secret and add `storeConfig` to `values.yaml`, as in steps 1 and 2 of [On a new install](#on-a-new-install). Then run the `helm upgrade --install` command you installed with: the one of [step 3](#3-install-the-chart), or on an Enterprise release the one with `-f values.yaml -f enterprise-values.yaml`. The upgrade starts Management again, now on PostgreSQL. Your peers reconnect on their own and do not log in again.
+
+**If you changed the values without moving the data,** your data is not lost: it is still in the SQLite files on the volume. Remove `storeConfig` from `values.yaml` and run the same `helm upgrade --install` command again. Peers that were running while Management used the empty database are logged out: run `netbird up` on each of them.
+
+## Uninstall
+
+`helm uninstall` removes the workloads and keeps your data: it leaves the `netbird-management` PersistentVolumeClaim and the `netbird-external-credentials` Secret in place. If you install the chart again with the same values, NetBird comes back with its users, peers, and settings. Delete the claim yourself when you no longer need the data.
+
+## Next steps
+
+- To make your cluster's workloads reachable over NetBird, install the [NetBird Kubernetes operator](/use-cases/kubernetes).
+- To add users from your own identity provider, see [Identity providers](/selfhosted/identity-providers).
+- To run NetBird with the Enterprise Commercial License on this install, see [Run NetBird Enterprise on Kubernetes with Helm](/selfhosted/enterprise/helm).
+
+## In short
+
+- The chart installs Management, Signal, Relay, and the dashboard. It does not set up the ingress controller, the certificate, or the DNS record for `netbird.example.com`: those must be in place before you install.
+- Create the `netbird-external-credentials` Secret once and keep it.
+- Put your host name in every endpoint of `values.yaml`, and list your ingress controller's pod range in `trustedPeers`.
+- Expose `3478/udp` for STUN through the `netbird-relay-stun` Service.
+- Install, change, and upgrade with the same `helm upgrade --install` command.
