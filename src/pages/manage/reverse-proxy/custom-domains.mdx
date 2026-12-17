@@ -224,7 +224,25 @@ The CNAME lookup must return the cluster selected when the domain was added. Poi
 
 ### Certificate is not issued after verification
 
-An **Active** domain has passed the CNAME check, but certificate issuance can still fail. Check the service's certificate status and, on self-hosted proxies, the proxy logs. If the error identifies CAA, follow [Check your CAA records](#check-your-caa-records) for the service hostname and authorize the proxy's certificate authority in the applicable record set. Also check DNS resolution and the proxy's [TLS challenge requirements](/manage/reverse-proxy#tls-alpn-01-requirements).
+An **Active** domain has passed the CNAME check, but certificate issuance can still fail. Check the service's certificate status and, on self-hosted proxies, the proxy logs. If the error identifies CAA, follow [Check your CAA records](#check-your-caa-records) for the service hostname and authorize the proxy's certificate authority in the applicable record set. Also check the proxy's [TLS challenge requirements](/manage/reverse-proxy#tls-alpn-01-requirements) and these two DNS causes.
+
+**The wildcard does not cover the service hostname.** A wildcard record is ignored for any name that already exists in DNS, including one that only has a record below it, such as `_validation.dashboard.proxy.example.com`. Check the service hostname:
+
+```bash
+dig CNAME dashboard.proxy.example.com +short
+```
+
+If the result is not your proxy cluster, add a `CNAME` record for that hostname pointing to the cluster, or delete the conflicting record if nothing uses it.
+
+**DNSSEC validation fails for the custom domain.** If your domain uses DNSSEC, query the custom domain itself through a validating resolver:
+
+```bash
+dig CAA proxy.example.com @9.9.9.9
+```
+
+`status: NOERROR` is fine, even with an empty answer. `SERVFAIL` can block certificate issuance. If only the wildcard record exists, add a `TXT` record with any value at `proxy.example.com` and keep it in place.
+
+After fixing the DNS record, wait for the change to propagate, then save the service again to retry.
 
 ### Domain already in use
 
