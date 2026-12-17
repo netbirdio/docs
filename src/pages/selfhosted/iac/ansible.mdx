@@ -90,6 +90,17 @@ This playbook creates a group and a reusable setup key bound to that group. Save
       when:
         - setup_key.setup_key.key is defined
         - "'*' not in setup_key.setup_key.key"
+
+    - name: Check whether the saved setup key file exists
+      ansible.builtin.stat:
+        path: ./server-enrollment.key
+      register: setup_key_file
+
+    - name: Enforce permissions on the saved setup key file
+      ansible.builtin.file:
+        path: ./server-enrollment.key
+        mode: "0600"
+      when: setup_key_file.stat.exists
 ```
 
 `auto_groups` takes group IDs, not names, so the setup-key task references the group created in the first task through `servers_group.group.id`. The `when: servers_group.group.id is defined` guard lets the playbook run in `--check` mode before the group exists, since no group ID is returned until the group is created.
@@ -100,7 +111,9 @@ Run it against your tenant:
 ansible-playbook netbird.yml
 ```
 
-The setup key's plaintext secret is returned only the first time the key is created, so the playbook captures it then and writes it out with `0600` permissions. On subsequent runs, the API returns a masked value containing `*` characters instead of the real secret, and in `--check` mode before creation `setup_key.setup_key.key` is undefined. Checking both `setup_key.setup_key.key is defined` and `"'*' not in setup_key.setup_key.key"` skips the `copy` task in both cases so a rerun does not overwrite the saved secret with masked characters. Setting `no_log: true` on both the setup-key creation task and the `copy` task keeps the secret out of the job log. Never print a setup key with `debug`, and store it in a secret manager for anything beyond a local test.
+The setup key's plaintext secret is returned only the first time the key is created, so the playbook captures it then and writes it out with `0600` permissions. On subsequent runs, the API returns a masked value containing `*` characters instead of the real secret, and in `--check` mode before creation `setup_key.setup_key.key` is undefined. Checking both `setup_key.setup_key.key is defined` and `"'*' not in setup_key.setup_key.key"` skips the `copy` task in both cases so a rerun does not overwrite the saved secret with masked characters. The `stat` and `file` tasks still enforce `0600` permissions on `./server-enrollment.key` whenever the file is present, while skipping cleanly in `--check` mode before the file exists. Setting `no_log: true` on both the setup-key creation task and the `copy` task keeps the secret out of the job log. Never print a setup key with `debug`, and store it in a secret manager for anything beyond a local test.
+
+Because the plaintext secret cannot be retrieved again once the key exists, a rerun will not recreate `./server-enrollment.key` if the file was deleted or never saved. If you lose the key file before storing the secret elsewhere, delete the setup key in NetBird and re-run the playbook to create a new key and save its secret.
 
 Re-running the playbook is safe — every module is idempotent and reports `changed` only when the API state differs from the playbook.
 
@@ -155,7 +168,7 @@ Each API request times out after 30 seconds by default. On a slow link or a very
 
 ### A setup key's secret is missing from the result
 
-The plaintext key secret is returned by the API **only when the key is first created**. On an idempotent re-run, or for a key that already exists, the API returns a masked value containing `*` characters in `setup_key.setup_key.key` rather than the plaintext secret (and in `--check` mode before creation, `setup_key.setup_key.key` is undefined). Guard any task that writes the key to disk with both `setup_key.setup_key.key is defined` and `"'*' not in setup_key.setup_key.key"` so reruns do not overwrite the saved secret with masked characters. Capture it the first time the key is created and store it in a secret manager. Ansible cannot mask an individual return field, so set `no_log: true` on any task that registers or handles the key rather than relying on it being hidden.
+The plaintext key secret is returned by the API **only when the key is first created**. On an idempotent re-run, or for a key that already exists, the API returns a masked value containing `*` characters in `setup_key.setup_key.key` rather than the plaintext secret (and in `--check` mode before creation, `setup_key.setup_key.key` is undefined). Guard any task that writes the key to disk with both `setup_key.setup_key.key is defined` and `"'*' not in setup_key.setup_key.key"` so reruns do not overwrite the saved secret with masked characters. Capture it the first time the key is created and store it in a secret manager. If the saved key file is lost or deleted before you store the secret elsewhere, the plaintext value cannot be recovered — delete the setup key in NetBird and re-run the playbook to generate a new key and secret. Ansible cannot mask an individual return field, so set `no_log: true` on any task that registers or handles the key rather than relying on it being hidden.
 
 ### Resources are not updated as expected
 
