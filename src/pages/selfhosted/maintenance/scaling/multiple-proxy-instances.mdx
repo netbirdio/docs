@@ -5,7 +5,7 @@ export const description =
 
 # Running Multiple Proxy Instances
 
-Running a single NetBird proxy instance works well for many deployments, but production environments often require higher availability. By deploying multiple proxy instances across separate servers, you get automatic failover - if one instance goes down, the remaining instances continue serving traffic without interruption.
+Running a single NetBird proxy instance works well for many deployments, but production environments often require higher availability. Deploying multiple proxy instances across separate servers adds redundancy: if one instance goes down, the remaining instances stay available to serve new requests. Active connections on the failed instance are dropped, and automatic removal of an unhealthy server requires health-checked DNS or a load balancer with health checks in front of your proxies.
 
 This guide covers how to deploy additional proxy instances, manage tokens and TLS certificates across instances, and monitor your proxy cluster.
 
@@ -26,7 +26,7 @@ Management Service
 
 Proxy instances that share the same `NB_PROXY_DOMAIN` value automatically form a cluster. Each instance independently connects to the management server via gRPC and registers itself under the shared domain. The management server tracks all connected instances and distributes traffic configuration to each one.
 
-When a client connects to a service domain (e.g., `myapp.proxy.example.com`), DNS resolves to one of the servers running a proxy instance. That instance handles TLS termination and forwards the request through the WireGuard mesh to the target. If the server becomes unavailable, clients are routed to another server in the cluster through DNS failover.
+When a client connects to a service domain (e.g., `myapp.proxy.example.com`), DNS resolves to your proxy servers (or to a load balancer in front of them). The chosen instance handles TLS termination and forwards the request through the WireGuard mesh to the target. If an instance becomes unavailable, active requests to it fail; new connections reach a surviving instance either through client-side retry across multiple DNS records or through health-checked DNS or a load balancer with health checks.
 
 There is no leader election or instance-to-instance communication - each proxy instance operates independently and receives the same configuration from the management server.
 
@@ -257,9 +257,9 @@ Add DNS records so that your proxy domain resolves to all servers running proxy 
 | `A` | `*.proxy.example.com` | `<server-1-ip>` |
 | `A` | `*.proxy.example.com` | `<server-2-ip>` |
 
-Most DNS providers perform round-robin resolution when multiple records exist for the same name. If a server becomes unreachable, clients retry against the next resolved IP.
+Plain multiple `A` records provide round-robin resolution, not health-checked failover: NetBird does not modify your DNS records when an instance disconnects, so DNS continues returning the failed server's IP. Which address is tried first and whether a client retries another IP depends on the client, and active connections on a failed instance are interrupted.
 
-Alternatively, place a load balancer in front of all proxy servers and point DNS to the load balancer's address.
+For automatic removal of failed backends, use a DNS provider with health-checked failover or place a load balancer with health checks in front of all proxy servers and point DNS to the load balancer's address.
 
 ## TLS certificate management
 
@@ -283,10 +283,13 @@ The recommended approach is to store your wildcard certificate and key on a shar
 
 ```bash
 NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_ACME_CERTIFICATES=false
 NB_PROXY_CERTIFICATE_FILE=tls.crt
 NB_PROXY_CERTIFICATE_KEY_FILE=tls.key
 NB_PROXY_CERTIFICATE_DIRECTORY=/certs
 ```
+
+Set `NB_PROXY_ACME_CERTIFICATES=false` explicitly. If `true` remains from an ACME configuration, the proxy ignores the static certificate files.
 
 Mount the shared NFS directory into the container as a read-only bind mount:
 
@@ -294,6 +297,8 @@ Mount the shared NFS directory into the container as a read-only bind mount:
 volumes:
   - /mnt/shared-certs:/certs:ro
 ```
+
+Apply changes to `proxy.env` or the volume mount with `docker compose up -d proxy`. Later certificate-file renewals reload without a restart.
 
 With this setup, you only need to update the certificate files in one place. When you renew or rotate a certificate on the NFS share, every proxy instance picks up the change automatically.
 
@@ -334,12 +339,11 @@ Look for connection status messages confirming the proxy is connected to the man
 
 When a proxy instance goes down:
 
-- DNS-based failover directs clients to remaining healthy servers (depending on your DNS configuration and TTL settings)
-- The management server detects the disconnected instance and removes it from the active cluster
-- Remaining instances continue serving all configured services without interruption
-- When the instance recovers and reconnects, it automatically rejoins the cluster and begins serving traffic again
-
-No manual intervention is required for failover or recovery.
+- Active requests and streams on the failed instance are terminated and do not migrate to another proxy
+- The management server detects the disconnected instance and removes it from the active cluster (this updates cluster membership only and does not change your DNS records)
+- Remaining instances stay online and continue serving new requests for all configured services
+- Traffic routing depends on your frontend: plain multiple `A` records still return the failed IP and rely on client retry, while health-checked DNS (subject to TTL) or a load balancer with health checks stops routing new connections to the failed server
+- When the instance recovers and reconnects, it automatically rejoins the cluster in Management; whether traffic resumes automatically depends on your DNS or load balancer health checks (or restoring any record you removed manually)
 
 ### Removing an instance
 
