@@ -1,0 +1,256 @@
+import {Note} from "@/components/mdx";
+
+export const description = 'Run NetBird with the Enterprise Commercial License on Kubernetes with the netbird Helm chart: the license, Traffic Events Logging with its receiver, enricher, NATS and PostgreSQL, and what high availability needs.'
+
+# Run NetBird Enterprise on Kubernetes with Helm
+
+[Install NetBird on Kubernetes with Helm](/selfhosted/helm) installs the open source Community Edition. Traffic Events Logging, high availability, and the other features of the [Enterprise Commercial License](/selfhosted/enterprise) need the Enterprise edition of the server. The same `netbird` chart runs it: you add a license key and a second values file to the Community install.
+
+This page builds on that page, called the Community page from here on, and does not repeat it. You need its `values.yaml` and its `netbird-external-credentials` Secret, whether you already installed the chart or are about to. The example is the same: the host name is `netbird.example.com`, and the namespace and the Helm release are both named `netbird`.
+
+The page covers, in order: what the Enterprise edition changes, the one decision to make before you install, the four install steps, the upgrade of a Community release, turning on Traffic Events Logging later, and what high availability needs.
+
+## What the Enterprise edition changes
+
+One value, `edition: enterprise`, selects the Enterprise edition. It changes three things:
+
+| Change | What you bring |
+| --- | --- |
+| Management, Signal, and the dashboard run their Enterprise images. The Relay has no Enterprise image and stays as it is. | Your license key. |
+| Two new workloads, the flow receiver and the flow enricher, collect traffic events. The chart calls a traffic event a flow. Both workloads are on by default. | Management on PostgreSQL, and a NATS server with JetStream. |
+| High availability: Management and Signal run as several replicas. This is off by default. | PostgreSQL, Redis, and a NATS cluster. |
+
+NATS is a messaging server, and JetStream is the part of it that stores messages. The chart installs none of the services in the right-hand column. You run PostgreSQL, NATS, and Redis yourself, and give the chart their addresses.
+
+## Decide on Traffic Events Logging first
+
+[Traffic Events Logging](/manage/activity/traffic-events-logging) records the connections your peers make. Decide whether you want it before you install, because it needs two things that the license alone does not:
+
+| Setup | What it needs |
+| --- | --- |
+| **License only** | Your license key. Management's database stays what your `values.yaml` makes it: SQLite or PostgreSQL. |
+| **License and Traffic Events Logging** | Your license key, Management on PostgreSQL, and a NATS server with JetStream. Traffic Events Logging does not work on SQLite. |
+
+There is no third setup. The chart deploys the flow receiver and the flow enricher by default, so a values file with only `edition: enterprise` and a license does not install: the chart stops and asks for the receiver's address or a NATS server. You either give the chart what Traffic Events Logging needs, or turn both workloads off. [Step 2](#2-add-the-enterprise-values) has the values for both setups.
+
+<Note>
+**Is Management on SQLite?** It is, unless your `values.yaml` has a `storeConfig` block: the Community page installs SQLite by default. For the Traffic Events Logging setup, first follow [Use PostgreSQL instead of SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite) on the Community page. It covers a new install and an existing install.
+</Note>
+
+## Find your starting point
+
+| Your release today | What to follow |
+| --- | --- |
+| None. This is a new install. | Steps 1 to 4 below, with either version of `enterprise-values.yaml`. |
+| It runs the Community Edition. | [Upgrade a Community release to Enterprise](#upgrade-a-community-release-to-enterprise), before step 1. It tells you which version of `enterprise-values.yaml` to use. |
+| It runs the Enterprise edition without Traffic Events Logging, and you now want it. | [Turn on Traffic Events Logging later](#turn-on-traffic-events-logging-later). |
+
+## Prerequisites
+
+You need everything in the [prerequisites of the Community page](/selfhosted/helm#prerequisites). Nothing there changes for the Enterprise edition.
+
+Every Enterprise install also needs:
+
+- Your Enterprise license key.
+- Outbound HTTPS from the cluster to `license.netbird.io`. Every NetBird service that reads the license validates it there.
+
+For Traffic Events Logging, also:
+
+- **Management on PostgreSQL.** [Use PostgreSQL instead of SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite) on the Community page sets that up.
+- **A NATS server with JetStream turned on** (`nats-server --jetstream`), reachable from the cluster, and its URL.
+
+## 1. Store the license key
+
+Save the license key in a file named `license.key`, with nothing else in the file, and create a Secret from it. Use the command as written: its `$(cat license.key)` form drops the line break that an editor adds at the end of the file.
+
+```bash
+kubectl --namespace netbird create secret generic netbird-enterprise \
+  --from-literal=license-key="$(cat license.key)"
+```
+
+With a line break in the Secret, NetBird rejects the key, and Management logs `license key invalid`.
+
+## 2. Add the Enterprise values
+
+Create a file named `enterprise-values.yaml`, next to the `values.yaml` of the Community page. It has two versions, one for each setup in [Decide on Traffic Events Logging first](#decide-on-traffic-events-logging-first). Use one of them.
+
+### License only
+
+This version selects the Enterprise edition, points the chart at the license, and turns Traffic Events Logging off.
+
+```yaml
+edition: enterprise
+enterprise:
+  licenseKey:
+    secretKeyRef:
+      name: netbird-enterprise
+      key: license-key
+  flowReceiver:
+    enabled: false
+  flowEnricher:
+    enabled: false
+```
+
+Continue with [step 3](#3-install-or-upgrade).
+
+### License and Traffic Events Logging
+
+This version needs Management on PostgreSQL: your `values.yaml` has the `storeConfig` block of [Use PostgreSQL instead of SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite). Without that block, the chart stops with an error that names `storeConfig.engine: postgres`.
+
+First create a Secret named `netbird-traffic-events` that holds the URL of your NATS server in the key `nats-urls`. Replace the example value with your own. The PostgreSQL connection string is not in this Secret: it stays in the `netbird-postgres` Secret, key `store-dsn`, that `values.yaml` points at.
+
+```bash
+kubectl --namespace netbird create secret generic netbird-traffic-events \
+  --from-literal=nats-urls='nats://nats.example.internal:4222'
+```
+
+For a NATS cluster, list every server in `nats-urls`, separated by commas.
+
+Then save the following as `enterprise-values.yaml`, and replace `netbird.example.com` with your host name.
+
+```yaml
+edition: enterprise
+enterprise:
+  licenseKey:
+    secretKeyRef:
+      name: netbird-enterprise
+      key: license-key
+  nats:
+    urlsRef:
+      name: netbird-traffic-events
+      key: nats-urls
+  flowReceiver:
+    config:
+      address: https://netbird.example.com:443
+    service:
+      annotations:
+        traefik.ingress.kubernetes.io/service.serversscheme: h2c
+    ingress:
+      enabled: true
+      className: traefik
+      annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        traefik.ingress.kubernetes.io/router.tls: "true"
+      hosts:
+        - host: netbird.example.com
+          paths:
+            - path: /flow.FlowService
+              pathType: Prefix
+```
+
+What the Traffic Events Logging parts of this file do:
+
+- `enterprise.nats` tells the flow receiver and the flow enricher where your NATS server is.
+- `flowReceiver.config.address` is the address Management hands to peers. Peers send their events there, on the gRPC path `/flow.FlowService`.
+- `flowReceiver.ingress` routes that path, on the host name you already use, to the receiver.
+
+Keep the `serversscheme: h2c` annotation. The flow receiver speaks gRPC without TLS inside the cluster, and the annotation tells Traefik so. Without it, no event arrives, and peers log errors such as `flow receiver sent no headers`. For another ingress controller, see [Ingress for the receiver](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/enterprise.md#ingress-for-the-receiver) in the chart's guide.
+
+## 3. Install or upgrade
+
+Run the install command of the Community page with both values files:
+
+```bash
+helm upgrade --install netbird oci://ghcr.io/netbirdio/helm-charts/netbird \
+  --namespace netbird \
+  -f values.yaml -f enterprise-values.yaml \
+  --wait --timeout 10m
+```
+
+The command is the same for a new install and for a release that already runs the Community Edition.
+
+## 4. Verify
+
+**The edition.** List the images that are running:
+
+```bash
+kubectl --namespace netbird get deployments \
+  -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+```
+
+Management, Signal, and the dashboard show images whose names end in `-cloud`. The Relay keeps `netbirdio/relay`:
+
+```
+NAME                 IMAGE
+netbird-dashboard    ghcr.io/netbirdio/dashboard-cloud:<version>
+netbird-management   ghcr.io/netbirdio/management-cloud:<version>
+netbird-relay        netbirdio/relay:<version>
+netbird-signal       ghcr.io/netbirdio/signal-cloud:<version>
+```
+
+**The license.** Check that Management accepted it:
+
+```bash
+kubectl --namespace netbird logs deployment/netbird-management | grep "license validated"
+```
+
+The command prints one line that ends in `license validated`. If it prints nothing, Management runs without the licensed features. Search the same log for `license key invalid`: that line means the content of the `netbird-enterprise` Secret is wrong. If it is absent too, check the outbound access to `license.netbird.io`.
+
+**Traffic Events Logging**, if you installed it. List the pods:
+
+```bash
+kubectl --namespace netbird get pods
+```
+
+The flow receiver and flow enricher pods are new:
+
+```
+NAME                                     READY   STATUS    RESTARTS   AGE
+netbird-dashboard-<id>                   1/1     Running   0          2m
+netbird-flow-enricher-<id>               1/1     Running   0          2m
+netbird-flow-receiver-<id>               1/1     Running   0          2m
+netbird-management-<id>                  1/1     Running   0          2m
+netbird-relay-<id>                       1/1     Running   0          2m
+netbird-signal-<id>                      1/1     Running   0          2m
+```
+
+The chart only deploys the workloads. To record events, turn on Traffic Events Logging for your account in the dashboard, as [Traffic Events Logging](/manage/activity/traffic-events-logging) describes. Events appear after peers exchange traffic. Allow a few minutes for the first ones.
+
+## Upgrade a Community release to Enterprise
+
+A release that runs the Community Edition becomes an Enterprise release in place, with the same four steps as a new install. Do these three things, then the four install steps:
+
+1. **Back up.** Snapshot the volume of the `netbird-management` PersistentVolumeClaim. If your storage has no volume snapshots, copy the files off the volume instead, with steps 1 and 2 of [On an existing install](/selfhosted/helm#on-an-existing-install): those steps stop Management, and the upgrade in step 4 below starts it again. If Management is on PostgreSQL, also back up that database, for example with `pg_dump`: the volume then holds only the activity events and the built-in identity provider's data. Going back to the Community Edition after the upgrade is not supported on the chart, so restoring that backup is the way back.
+2. **Remove image pins, if you have any.** A `values.yaml` from the Community page has none: skip this step. If yours pins an image version or sets an image repository for Management, Signal, or the dashboard, remove those `tag`, `digest`, and `repository` lines. The chart stops on a Community `repository` or `tag`, with an error that ends in `clear its repository, tag and digest`. It does not stop on a `digest`: the pod then asks for an image that the Enterprise repository does not have.
+3. **Bring the Community release up to date.** Management and Signal must already run the NetBird version that the Enterprise images are built on. To get there, run the [upgrade of the Community page](/selfhosted/helm#upgrade).
+4. **Follow the four install steps**, from [1. Store the license key](#1-store-the-license-key) to [4. Verify](#4-verify). With Management on SQLite, use the license-only version of `enterprise-values.yaml`. With Management on PostgreSQL, use either version.
+
+The `helm upgrade --install` command of [3. Install or upgrade](#3-install-or-upgrade) changes the existing workloads in place: Management keeps its volume, the `netbird-external-credentials` Secret keeps its values, and your peers need no new login.
+
+To add Traffic Events Logging after the upgrade, follow [Turn on Traffic Events Logging later](#turn-on-traffic-events-logging-later).
+
+## Turn on Traffic Events Logging later
+
+A release that runs the license-only version of `enterprise-values.yaml` gets Traffic Events Logging in two steps. Before you start, you need a NATS server with JetStream, as in the [prerequisites](#prerequisites).
+
+1. **Put Management on PostgreSQL**, if it is on SQLite. Follow [On an existing install](/selfhosted/helm#on-an-existing-install) on the Community page: it moves the data, then changes `values.yaml`. Skip this step if your `values.yaml` already has the `storeConfig` block.
+2. **Change the values.** Create the `netbird-traffic-events` Secret and replace `enterprise-values.yaml` with its [License and Traffic Events Logging](#license-and-traffic-events-logging) version. Then run the `helm upgrade --install` command of [3. Install or upgrade](#3-install-or-upgrade) again, and follow [4. Verify](#4-verify), which ends with turning on Traffic Events Logging for your account in the dashboard.
+
+## High availability
+
+By default the Enterprise edition runs one replica of Management and one of Signal, and the chart refuses more. To run several, turn on `enterprise.highAvailability`. This page summarizes what that needs. The values and the procedure are in the chart's guide, linked below the table.
+
+The replicas share their state through services you run:
+
+| Service | Used for | Requirement |
+| --- | --- | --- |
+| PostgreSQL | Management's store, the activity events, and the built-in identity provider. | Every replica reaches the same databases. |
+| Redis | Management's shared cache. | One standalone server. |
+| NATS | Updates between Management replicas and messages between Signal replicas. | At least three servers. With Traffic Events Logging on, JetStream too. |
+
+High availability also changes two things about the release:
+
+- **No persistent Management volume.** With high availability, Management also keeps the activity events and the built-in identity provider's data in PostgreSQL. On an existing install, `events.db` and `idp.db` move too: the chart's guide covers both.
+- **One address per Relay.** Each Relay pod gets its own host name and DNS record instead of one address behind a load balancer.
+
+The values, and the steps to turn high availability on for a running release, are in the [chart's high availability guide](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/ha.md). For the design behind them, see [High Availability](/selfhosted/maintenance/scaling/high-availability).
+
+You do not need high availability for the rest of this page: the license and Traffic Events Logging need neither high availability nor Redis.
+
+## In short
+
+- `edition: enterprise` and a license key in the `netbird-enterprise` Secret turn the Community install into the Enterprise edition, with the same `helm upgrade --install` command.
+- Traffic Events Logging is on by default and needs two services you run: PostgreSQL as Management's database, set up on the Community page, and NATS with JetStream. The chart adds the flow receiver and the flow enricher, and you route `/flow.FlowService` to the receiver. Without those services, turn both workloads off.
+- Moving Management from SQLite to PostgreSQL is a data migration, not a values change. The Community page has the steps.
+- A Community release upgrades in place. On SQLite, use the license-only version of `enterprise-values.yaml`. On PostgreSQL, use either version.
+- High availability is optional and needs PostgreSQL, Redis, and a NATS cluster of at least three servers.

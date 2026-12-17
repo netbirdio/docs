@@ -645,6 +645,7 @@ export const docsNavigation = [
         links: [
             { title: 'Quickstart Guide', href: '/selfhosted/selfhosted-quickstart' },
             { title: 'Automated Setup', href: '/selfhosted/automated-setup' },
+            { title: 'Kubernetes (Helm)', href: '/selfhosted/helm' },
             {
                 title: 'Commercial License',
                 isOpen: false,
@@ -656,6 +657,10 @@ export const docsNavigation = [
                     {
                         title: 'Getting Started',
                         href: '/selfhosted/enterprise/getting-started',
+                    },
+                    {
+                        title: 'Kubernetes (Helm)',
+                        href: '/selfhosted/enterprise/helm',
                     },
                     {
                         title: 'Return to Community Edition',
@@ -976,6 +981,7 @@ export const docsNavigation = [
             { title: 'gRPC Daemon Socket', href: '/client/grpc-socket' },
             { title: 'HTTP/JSON Daemon Socket', href: '/client/json-socket' },
             { title: 'Environment Variables', href: '/client/environment-variables' },
+            { title: 'Configuration File Reference', href: '/client/configuration-file' },
             { title: 'Local Metrics Endpoint', href: '/client/local-metrics' },
             { title: 'MDM Integration', href: '/client/mdm-integration' },
             {
@@ -1145,6 +1151,15 @@ export const docsNavigation = [
                 ],
             },
             { title: 'Homelab', href: '/use-cases/homelab' },
+        ],
+    },
+    {
+        title: 'CONCEPTS',
+        links: [
+            {
+                title: 'Post-Quantum Key Exchange',
+                href: '/concepts/post-quantum-key-exchange',
+            },
         ],
     },
     {
