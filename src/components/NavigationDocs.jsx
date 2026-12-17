@@ -632,9 +632,12 @@ export const docsNavigation = [
             { title: 'Quickstart Guide', href: '/selfhosted/selfhosted-quickstart' },
             {
                 title: 'Manual Setup',
-                href: '/selfhosted/manual-setup/planning',
                 isOpen: false,
                 links: [
+                    {
+                        title: 'Planning',
+                        href: '/selfhosted/manual-setup/planning',
+                    },
                     { title: 'Combined Container', href: '/selfhosted/manual-setup' },
                     {
                         title: 'Multi-Container',
@@ -642,9 +645,12 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Reverse Proxies',
-                        href: '/selfhosted/external-reverse-proxy',
                         isOpen: false,
                         links: [
+                            {
+                                title: 'Overview',
+                                href: '/selfhosted/external-reverse-proxy',
+                            },
                             {
                                 title: 'Traefik',
                                 href: '/selfhosted/manual-setup/reverse-proxies/traefik',
