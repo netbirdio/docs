@@ -41,7 +41,7 @@ NetBird recognises two cluster types, distinguished by the `type` field on the `
 | **Visible to other accounts** | Yes, as an available cluster in their service-creation flow | No — only the owning account sees it |
 | **Delete from dashboard** | Not allowed | Allowed (account owner only) |
 
-Both cluster types appear together on the **Clusters** page, which has **Cluster**, **Connected Proxies**, and **Features** columns. A status dot before the cluster name indicates whether at least one proxy in the cluster is connected and has registered or heartbeated within the last two minutes, an icon with a tooltip marks each row as shared or account, and the **Features** column lists the capabilities reported by the connected proxies:
+Both cluster types appear together on the **Clusters** page, which has **Cluster**, **Connected Proxies**, and **Features** columns. A status dot before the cluster name shows whether at least one proxy in the cluster has a recorded connected status and was last seen (registered or heartbeated) under two minutes ago, and **Connected Proxies** counts those proxies. An icon with a tooltip marks each row as shared or account, and the **Features** column lists the capabilities reported by the connected proxies:
 
 | Feature badge | Meaning |
 |---------------|---------|
@@ -63,7 +63,7 @@ A BYOP proxy is an instance of the same `netbirdio/reverse-proxy` Docker image u
 - Only services from your account are streamed to the proxy.
 - The cluster address (your `NB_PROXY_DOMAIN`) is reserved across the management instance: no other account, and no management-wide self-hosted proxy on the same management, can register a proxy on the same domain.
 - Revoking the token disconnects all proxies registered with it from management within roughly one heartbeat interval (~60 seconds), but existing routes continue to work until the proxy stops. New SSO, password, and PIN sign-ins fail because Management checks the token on each request.
-- Deleting a self-hosted proxy from the dashboard removes its database record, but if a proxy process is still running, its next heartbeat re-creates the cluster within about a minute. Stop every proxy in the cluster first so the deletion sticks, then revoke its token if no other cluster uses it.
+- Deleting a self-hosted proxy from the dashboard removes its database record, but a running proxy — or a heartbeat already in flight when the containers stop — can re-create the cluster record. Follow [Manage clusters](#manage-clusters) to stop every proxy container, confirm the deletion stuck, and revoke the token only if no other cluster shares it.
 
 Once registered, your BYOP proxy:
 
@@ -187,7 +187,7 @@ Click **Finish Setup** to close the wizard.
 
 ### Step 5: Verify the proxy is connected
 
-Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a status dot before the cluster name and a count of connected proxies. A non-zero connected count means at least one replica is connected to management and has registered or sent a heartbeat within the last two minutes. A replica that failed without disconnecting can stay in the count for up to two minutes after its last heartbeat.
+Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a status dot before the cluster name and a **Connected Proxies** count. Both reflect recorded connected status with a last-seen time under two minutes: a replica that failed without a clean disconnect can remain counted for up to two minutes after its last heartbeat. To verify a live management connection and completed mapping sync right now, query the proxy's `/healthz` probe below.
 
 <p>
     <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="Clusters page showing a connected account cluster with one proxy" className="imagewrapper-big"/>
@@ -365,10 +365,10 @@ docker run -d \
 
 ### Manage clusters
 
-The **Clusters** page lists each cluster reachable from your account, its **Online** status, the count of currently connected proxies, and the feature flags (custom ports, subdomain requirement, CrowdSec, private) reported by its proxies. The same data is available via `GET /api/reverse-proxies/clusters` — each entry carries a `type` field (`"account"` for BYOP clusters you own, `"shared"` for platform-managed clusters). The **Delete** action is only available on account clusters. From the page you can:
+The **Clusters** page lists each cluster reachable from your account, its status dot, the **Connected Proxies** count, and the feature flags (custom ports, subdomain requirement, CrowdSec, private) reported by its proxies. The same data is available via `GET /api/reverse-proxies/clusters` — each entry carries `online`, `connected_proxies`, and a `type` field (`"account"` for BYOP clusters you own, `"shared"` for platform-managed clusters). The **Delete** action is only available on account clusters. From the page you can:
 
 - **Refresh** to pull fresh status.
-- **Delete** an account cluster. This removes the cluster's database record. The same is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`. If a proxy process is still running with the cluster's token, its next heartbeat re-creates the cluster within about a minute. To tear down an account cluster permanently, stop every proxy container of the cluster before deleting it. Then revoke its token if no other cluster uses it, since a token isn't tied to one cluster.
+- **Delete** an account cluster. This removes the cluster's database record (the same action is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`). If a proxy process is still running with the cluster's token, its next heartbeat re-creates the cluster within about a minute. To tear down an account cluster permanently, stop every proxy container in the cluster before deleting it, then click **Refresh** (or re-query `GET /api/reverse-proxies/clusters`) after a moment in case a heartbeat already in flight restored the record — repeat the deletion if it reappears. Revoke the token only if no other cluster uses it, since an account-scoped token isn't tied to one cluster.
 
 ### Manage tokens
 
