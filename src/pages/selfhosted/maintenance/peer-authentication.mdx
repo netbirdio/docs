@@ -2,40 +2,52 @@
 
 import {Note, Warning} from "@/components/mdx";
 
-Peer authentication lets Signal and Relay verify the identity of each peer that connects. Management signs a token for each peer with its own Ed25519 key, and the token is derived from the peer's WireGuard and authentication keys. Every time the client connects to Signal or Relay, it presents the token and the proof that it holds its authentication key. Relay and Signal check both and upon success the peer is authenticated.
+Peer authentication lets Signal and Relay verify which peer is connecting. Management signs a token for each peer, and the peer proves that it holds the key the token names. Peer authentication is off by default. Turning it on is backward compatible: clients that do not support it keep connecting without authentication until you decide to refuse them.
 
-To turn it on, give Management's public key to every Relay and Signal, then give the signing key to Management. Peer authentication is off by default, and turning it on is backward compatible: clients that do not support it keep connecting without authentication until you decide to refuse them.
+## How it works
+
+Each peer has an **auth key** next to its WireGuard key. The client creates the auth key, keeps it in its profile, and sends the public key to Management at login. Management has a **signing key**.
+
+Both keys are ML-DSA-44 + Ed25519 composite keys, as defined in [RFC 10073](https://datatracker.ietf.org/doc/rfc10073/). A composite signature is valid only if both the ML-DSA-44 and the Ed25519 signature verify. ML-DSA-44 resists attacks by quantum computers, and Ed25519 keeps today's protection if a flaw is found in ML-DSA-44.
+
+1. At login, Management issues a **token** that binds the peer's WireGuard key and auth key, signed with Management's signing key. The token is valid for the relay credentials TTL, 12 hours by default.
+2. When the client connects to Signal or Relay, it sends the token and a **proof**: a signature with its auth key over the token, the hostname it dialed, and the current time.
+3. Signal or Relay verifies the token with Management's public key, and the proof with the auth key in the token.
+
+| Item | Size |
+|------|------|
+| Management public key | 1,344 bytes, 1,792 characters in base64 |
+| Token | 3,873 bytes |
+| Proof signature | 2,484 bytes |
+| Relay authentication message | About 6.4 KB |
+| Signal request headers with the full credentials | About 8.7 KB |
+
+The Relay authentication message does not fit in a QUIC datagram, so over QUIC the client sends it on the [control stream](/about-netbird/understanding-nat-and-connectivity#control-messages-over-quic). If a Relay does not offer the control stream, the client connects to it over WebSocket instead. For Signal, see [Signal behind a load balancer or reverse proxy](#signal-behind-a-load-balancer-or-reverse-proxy).
 
 ## Requirements
 
-- Management, Signal, Relay and the NetBird clients at **v1.0.0 or later**.
-- Clients older than v1.0.0 keep working without authentication. You can refuse them later, once every client is upgraded. See [Refuse unauthenticated peers](#refuse-unauthenticated-peers).
+- Management, Signal, Relay, and the NetBird clients at **v1.0.0 or later**.
+- Older clients keep working without authentication. You can refuse them once every client is upgraded. See [Refuse unauthenticated peers](#refuse-unauthenticated-peers).
+- If you turned on peer authentication with a version before v1.0.0, first follow [Upgrade from Ed25519 keys](#upgrade-from-ed25519-keys).
 
-## Order of the steps
+## Turn on peer authentication
 
 <Warning>
-**Deploy Management's public key on every Relay and Signal before you set the signing key on Management.**
+**Give Management's public key to every Relay and Signal before you set the signing key on Management.**
 
-As soon as Management has a signing key, it hands every upgraded client a signed token, and the clients present it to Relay and Signal. A Relay that does not have the public key refuses those clients. This happens if the Relay was not upgraded, or if `NB_PEER_AUTH_PUBLIC_KEYS` is not set on it. The clients then lose every connection that goes through that Relay. A Relay in this state logs `bound token presented but no Management public key is configured, set --peer-auth-public-keys`.
+Once Management has a signing key, it gives every upgraded client a token, and the clients present it to Relay and Signal. A Relay without the public key refuses those clients, and they lose every connection through that Relay. Such a Relay logs `bound token presented but no Management public key is configured, set --peer-auth-public-keys`.
 </Warning>
 
-The safe order is always:
+The steps depend on your deployment:
 
-1. [Generate the signing key](#generate-the-signing-key).
-2. [Give the public key to every Relay and Signal](#give-the-public-key-to-every-relay-and-signal), after upgrading them.
-3. [Set the signing key on Management](#set-the-signing-key-on-management).
-4. Optional: once every client is upgraded, [refuse unauthenticated peers](#refuse-unauthenticated-peers).
+| Deployment | Steps |
+|------------|-------|
+| Combined server (`netbird-server`) with its built-in Relay and Signal | [Combined server only](#combined-server-only). The built-in Relay and Signal read the public key from the signing key file, so they get it at the same time as Management. |
+| Combined server with [external Relays](/selfhosted/maintenance/scaling/set-up-external-relays) or an [external Signal](/selfhosted/maintenance/scaling/set-up-external-signal), or a standalone Management | [Deployments with external Relay or Signal](#deployments-with-external-relay-or-signal), in order. |
 
-Which of these steps you have to do by hand depends on your deployment:
+### Combined server only
 
-| Deployment | What to do |
-|------------|------------|
-| Combined server (`netbird-server`) with its built-in Relay and Signal | Follow [Combined server only](#combined-server-only). The built-in Relay and Signal read the public key from the same file, so they get it at the same time as Management. |
-| Combined server with [external Relays](/selfhosted/maintenance/scaling/set-up-external-relays) or an [external Signal](/selfhosted/maintenance/scaling/set-up-external-signal), or a deployment with a separate Management | Follow [Deployments with external Relay or Signal](#deployments-with-external-relay-or-signal). Do the steps in order. |
-
-## Combined server only
-
-This section applies only if the combined server runs its own Relay and Signal, that is, `server.relays` and `server.signalUri` are not set in `config.yaml`.
+This section applies only if `server.relays` and `server.signalUri` are not set in `config.yaml`.
 
 1. Upgrade the combined server to v1.0.0 or later.
 2. Add the signing key file to `config.yaml`:
@@ -46,44 +58,47 @@ This section applies only if the combined server runs its own Relay and Signal, 
        signingKeyFile: "/var/lib/netbird/peer_auth_signing.pem"
    ```
 
-3. Restart `netbird-server`.
-
-   If the file does not exist, the server generates it, readable by its owner only, and never overwrites it afterwards. Keep it in the data volume and include it in your [backups](/selfhosted/maintenance/backup).
-
-4. Check the log for the key that is now in use:
+3. Restart `netbird-server`. If the file does not exist, the server generates it, readable by its owner only, and never overwrites it. Keep it in the data volume and include it in your [backups](/selfhosted/maintenance/backup).
+4. Check the log for the key in use:
 
    ```text
-   peer auth signing key id 2221581819, public key 3x1q...=
+   peer auth signing key id 2882875963, public key yE0bETRm...
    ```
 
-<Warning>
-If you add an external Relay or Signal later, configure it with this public key **before** it serves peers. See [Give the public key to every Relay and Signal](#give-the-public-key-to-every-relay-and-signal).
-</Warning>
+If you add an external Relay or Signal later, give it this public key **before** it serves peers. See [Give the public key to every Relay and Signal](#give-the-public-key-to-every-relay-and-signal).
 
-## Deployments with external Relay or Signal
+### Deployments with external Relay or Signal
 
-### Generate the signing key
+#### Generate the signing key
 
-Generate the key yourself, so that you know its public key before Management uses it:
+Generate the key with `peer-auth-keygen` before Management uses it, so that you can distribute the public key first. The command writes the key to a new file, readable by its owner only, and prints the key ID and the public key. It never overwrites an existing file.
 
-```bash
-openssl genpkey -algorithm ed25519 -out peer_auth_signing.pem
-chmod 600 peer_auth_signing.pem
-```
-
-Print the public key in the format Relay and Signal expect:
+On a combined server:
 
 ```bash
-openssl pkey -in peer_auth_signing.pem -pubout -outform DER | tail -c 32 | base64
+docker compose exec netbird-server /go/bin/netbird-server --config /etc/netbird/config.yaml \
+  peer-auth-keygen /var/lib/netbird/peer_auth_signing.pem
 ```
 
-The private key never leaves Management. If you run several Management instances, for example in a [high availability](/selfhosted/maintenance/scaling/high-availability) setup, copy the same file to every instance: all of them must sign with the same key.
+On a standalone Management:
 
-<Note>
-Do not let the combined server generate the key in this setup. It would start signing at the same moment it creates the key, before any external Relay or Signal has the public key.
-</Note>
+```bash
+docker compose exec management /go/bin/netbird-mgmt \
+  peer-auth-keygen /var/lib/netbird/peer_auth_signing.pem
+```
 
-### Give the public key to every Relay and Signal
+The output looks like this:
+
+```text
+key id: 2882875963
+public key: yE0bETRm...
+```
+
+The public key is 1,792 characters long. Copy it whole, on one line. It is not secret.
+
+The signing key never leaves Management. If you run several Management instances, for example in a [high availability](/selfhosted/maintenance/scaling/high-availability) setup, copy the same file to every instance: all of them must sign with the same key. Include the file in your [backups](/selfhosted/maintenance/backup).
+
+#### Give the public key to every Relay and Signal
 
 On **every** Relay and **every** Signal:
 
@@ -91,22 +106,20 @@ On **every** Relay and **every** Signal:
 2. Add the public key to the environment file (`relay.env` or `signal.env`):
 
    ```bash
-   NB_PEER_AUTH_PUBLIC_KEYS=3x1q...=
+   NB_PEER_AUTH_PUBLIC_KEYS=yE0bETRm...
    ```
 
 3. Restart the container and check its log for:
 
    ```text
-   peer auth tokens verified with Management Ed25519 key ids [2221581819]
+   peer auth tokens verified with Management ML-DSA-44 + Ed25519 key ids [2882875963]
    ```
 
-Nothing changes for peers at this point: until Management has the signing key, Relay and Signal keep accepting peers as they do now.
+Nothing changes for peers yet: until Management has the signing key, Relay and Signal accept peers as before. Do not continue until every Relay and Signal that peers can reach has the key.
 
-Do not move on until every Relay and Signal that peers can reach has the key. A Relay that is missing it refuses upgraded clients as soon as Management has the signing key.
+#### Set the signing key on Management
 
-### Set the signing key on Management
-
-Copy `peer_auth_signing.pem` to Management and point the configuration at it.
+Point the configuration at the key file.
 
 For a combined server, in `config.yaml`:
 
@@ -127,16 +140,16 @@ For a standalone Management, in `management.json`:
 Restart Management and check its log. The key ID and public key must match the ones you gave to Relay and Signal:
 
 ```text
-peer auth signing key id 2221581819, public key 3x1q...=
+peer auth signing key id 2882875963, public key yE0bETRm...
 ```
 
 If the file is set but cannot be read, Management does not start.
 
-Upgraded clients get the signed token at their next login or sync, and authenticate to Relay and Signal from then on. Older clients keep connecting without authentication, but they can no longer take over the identity of a peer while that peer is connected with authentication to the same Relay or Signal instance. Once it disconnects, or on another instance, a connection without authentication under its identity is accepted again, until you refuse unauthenticated peers.
+Upgraded clients get a token at their next login or sync, and authenticate to Relay and Signal from then on. Older clients keep connecting without authentication. While an authenticated peer is connected to a Relay or Signal instance, that instance refuses an unauthenticated connection under the same identity.
 
 ### Refuse unauthenticated peers
 
-Only once **every** client is at v1.0.0 or later, refuse peers that do not present a signed token. On the Relay this setting replaces the shared secret: a Relay runs either with `NB_AUTH_SECRET`, which admits peers without authentication, or with `NB_PEER_AUTH_REQUIRED`, never with both.
+Only once **every** client is at v1.0.0 or later, refuse peers that do not present a token. On the Relay, this setting replaces the shared secret: a Relay runs with either `NB_AUTH_SECRET` or `NB_PEER_AUTH_REQUIRED`, never with both.
 
 On every Relay, in `relay.env`, add the setting and remove the secret:
 
@@ -151,29 +164,93 @@ On every Signal, in `signal.env`:
 NB_PEER_AUTH_REQUIRED=true
 ```
 
-For the built-in Relay and Signal of a combined server, set `server.peerAuth.required: true` and remove `server.authSecret` from `config.yaml` (and `NB_AUTH_SECRET` from the container environment, if you set it there).
+For the built-in Relay and Signal of a combined server, set `server.peerAuth.required: true` and remove `server.authSecret` from `config.yaml`, and `NB_AUTH_SECRET` from the container environment if you set it there.
 
-A Relay with both settings, or with neither, does not start. `NB_PEER_AUTH_REQUIRED` without `NB_PEER_AUTH_PUBLIC_KEYS` does not start either. A client that does not authenticate can no longer use Relay or Signal and loses its connections.
+A Relay with both settings, or with neither, does not start. `NB_PEER_AUTH_REQUIRED` without `NB_PEER_AUTH_PUBLIC_KEYS` does not start either. A client that does not authenticate can no longer use Relay or Signal.
+
+## Signal behind a load balancer or reverse proxy
+
+Signal credentials travel in gRPC request headers. This matters for every proxy and load balancer in front of Signal.
+
+### Request header size
+
+The full credentials make about 8.7 KB of request headers. The largest header field is about 5.2 KB. Every proxy and load balancer in front of Signal must accept them, or peers cannot connect to Signal.
+
+The default limits of these proxies are large enough:
+
+| Proxy | Default limit |
+|-------|---------------|
+| Envoy | `max_request_headers_kb`: 60 KiB |
+| Traefik | `maxHeaderBytes` per entry point: 1 MiB |
+| AWS Application Load Balancer | 16 KB per header, 64 KB in total |
+
+NGINX limits each header field to one `large_client_header_buffers` buffer, 8 KB by default, which the largest field fits. For other proxies, check the limit on request header size.
+
+To confirm, run `netbird status` on an upgraded peer after you turn on peer authentication. It must show `Signal: Connected`.
+
+### Credentials digest
+
+To avoid sending 8.7 KB with every message, the client sends the full credentials once and a short digest of them afterwards:
+
+1. When the client opens its stream to Signal, it always sends the full credentials.
+2. Once a Signal instance has verified them, it keeps their SHA-256 digest for that peer for as long as the credentials are valid.
+3. Each message the client sends afterwards carries only the digest, in the `x-netbird-auth-digest-bin` header (about 100 bytes).
+4. An instance that does not hold the digest refuses the message with `Unauthenticated`. The client sends the message again at once with the full credentials. This costs one extra round trip.
+
+The client signs a new proof every 5 minutes, so the first message after that carries the full credentials again.
+
+Each Signal instance keeps its digests in memory. With one Signal instance, or a load balancer that keeps each peer on one instance, every message after the first carries only the digest. If a load balancer spreads a peer's messages over several instances, the first message to each instance in every 5-minute period costs an extra round trip. Signal keeps working, but peers take longer to set up connections.
+
+### Keep each peer on one Signal instance
+
+Every Signal call from an upgraded client carries the `x-wiretrustee-peer-id` header, with the peer's WireGuard public key as its value. Signal does not use it for authentication.
+
+To keep each peer's digest on one instance, configure sticky sessions on the load balancer keyed on this header: the load balancer hashes the header value and sends every call with the same value to the same instance. NGINX, HAProxy, Envoy, and Caddy can hash on a request header. Traefik and the AWS Application Load Balancer cannot. Cookie-based sticky sessions do not help, because clients do not keep cookies.
+
+Without sticky sessions, Signal keeps working, with the extra round trips. A Layer 4 (TCP) load balancer keeps each peer's connection on one instance and needs no change.
+
+Older clients send the header only when they open the stream. They send no credentials, so the instance their other calls reach does not matter.
+
+## Upgrade from Ed25519 keys
+
+Before v1.0.0, peer authentication used Ed25519 keys. v1.0.0 accepts only ML-DSA-44 + Ed25519 composite keys:
+
+- Management does not start with an Ed25519 signing key file. Relay and Signal do not start with an Ed25519 key in `NB_PEER_AUTH_PUBLIC_KEYS`. The error points to `peer-auth-keygen`.
+- Upgraded clients replace their Ed25519 auth key on their own. Clients that are not upgraded get no token and connect without authentication.
+
+To upgrade, turn off the Ed25519 version, upgrade, and turn on the new version:
+
+1. Follow [Turn it off](#turn-it-off), including removing `NB_PEER_AUTH_PUBLIC_KEYS` from every Relay and Signal.
+2. Upgrade Management, Signal, and Relay to v1.0.0 or later.
+3. Follow [Turn on peer authentication](#turn-on-peer-authentication) with a new signing key.
+
+On a combined server without external Relay or Signal:
+
+1. If you set `server.peerAuth.required`, set it to `false` and restore `server.authSecret`.
+2. Move the Ed25519 key file away from the path in `server.peerAuth.signingKeyFile`. Keep it in case you roll back.
+3. Upgrade `netbird-server` and restart it. It generates a new key, and peers get tokens signed with it when they reconnect.
+
+Set `required` again only once every client is at v1.0.0 or later.
 
 ## Optional checks
 
 ### Hostname check
 
-Each proof a client signs contains the hostname it dialed. When you list the accepted hostnames, a Relay or Signal refuses proofs made for any other name. Someone who obtained a client's proof on one server can then no longer present it to another one.
+Each proof contains the hostname the client dialed. When you list the accepted hostnames, Relay and Signal refuse proofs made for any other name. A server that receives a client's proof then cannot present it to another server.
 
 ```bash
 NB_PEER_AUTH_HOSTNAMES=relay-us.example.com,relay.example.com
 ```
 
-List every name clients dial: the Relay's own exposed address and any shared name in front of several Relays. If the Relay is behind a reverse proxy, list the public name of the proxy, not the internal name of the container. A wrong list refuses every client, so check the log after enabling it. The Relay warns at startup when its own exposed address is missing from the list.
+List every name clients dial: the Relay's exposed address and any shared name in front of several Relays. Behind a reverse proxy, list the public name of the proxy, not the internal name of the container. A wrong list refuses every client, so check the log after you set it. The Relay warns at startup when its exposed address is missing from the list.
 
 For a combined server, use `server.peerAuth.hostnames`. Its built-in Relay and Signal share one list.
 
 ### Timestamp check
 
-Each proof carries the time it was signed on the client's clock. By default, Relay and Signal do not check that time: a proof is valid for as long as its token, which is the relay credentials TTL (12 hours by default).
+Each proof carries the time it was signed on the client's clock. By default, Relay and Signal do not check that time: a proof is valid for as long as its token.
 
-If every client clock in your deployment is kept in sync, you can refuse proofs signed more than 10 minutes away from the clock of the Relay or Signal:
+If every client clock in your deployment is in sync, you can refuse proofs signed more than 10 minutes away from the server clock:
 
 ```bash
 NB_PEER_AUTH_CHECK_TIME=true
@@ -185,14 +262,14 @@ A client whose clock is wrong is then refused everywhere. For a combined server,
 
 Relay and Signal accept tokens signed by any key in `NB_PEER_AUTH_PUBLIC_KEYS`, so you can rotate without interrupting peers:
 
-1. Generate a new key and print its public key, as in [Generate the signing key](#generate-the-signing-key).
+1. Generate a new key in a new file, as in [Generate the signing key](#generate-the-signing-key).
 2. On every Relay and Signal, add the new public key next to the old one, and restart:
 
    ```bash
-   NB_PEER_AUTH_PUBLIC_KEYS=OLD_KEY=,NEW_KEY=
+   NB_PEER_AUTH_PUBLIC_KEYS=OLD_KEY,NEW_KEY
    ```
 
-3. Replace the signing key file on every Management instance and restart them.
+3. Point every Management instance at the new key file and restart them.
 4. Wait at least one relay credentials TTL (12 hours by default), so that every token signed with the old key has expired.
 5. Remove the old public key from every Relay and Signal.
 
@@ -200,25 +277,26 @@ On a combined server without external Relay or Signal, replacing the key file an
 
 ## Turn it off
 
-Remove the signing key setting from Management and restart it. Clients go back to the old tokens on their own when they reconnect to Management, with no action on the clients. Once they have, you can remove `NB_PEER_AUTH_PUBLIC_KEYS` from Relay and Signal.
+Remove the signing key setting from Management and restart it. Clients go back to the old tokens on their own when they reconnect to Management. Once they have, you can remove `NB_PEER_AUTH_PUBLIC_KEYS` from Relay and Signal.
 
 If you set `NB_PEER_AUTH_REQUIRED`, undo it first: remove it from every Relay and Signal, and put `NB_AUTH_SECRET` back on every Relay (`server.authSecret` on a combined server). Otherwise every client is refused once Management stops signing tokens.
 
 ## Limits
 
-- **Management downtime.** A signed token expires after the relay credentials TTL. If Management is unreachable for longer, clients cannot renew their tokens, and Signal refuses them until Management is back.
-- **Replay.** A proof can be presented again for as long as its token is valid. With the timestamp check, it is accepted while its timestamp is within 10 minutes of the server clock in either direction, so up to 20 minutes after it was signed if the client clock runs ahead. Over TLS, only the server the client connected to sees the proof, and the hostname check keeps that server from using it elsewhere. Over plain `rel://`, anyone on the network path can see it.
-- **Takeover guard.** Until you refuse unauthenticated peers, a peer without authentication is kept off an identity only while the authenticated peer holding it is connected to the same Relay or Signal instance.
-- **No authorization.** Relay and Signal now know which peer is connecting, but they do not check whether two peers are allowed to talk to each other. Access control still happens on Management and on the peers.
+- **Management downtime.** A token expires after the relay credentials TTL. If Management is unreachable for longer, clients cannot renew their tokens, and Signal refuses them until Management is back.
+- **Replay.** A proof, and on Signal its digest, can be presented again for as long as the token is valid. With the timestamp check, a proof is accepted while its time is within 10 minutes of the server clock. Over TLS, only the server the client connected to sees them, and the hostname check keeps that server from using a proof elsewhere. Over plain `rel://` or `http://`, anyone on the network path can see them.
+- **Takeover guard.** Until you refuse unauthenticated peers, an unauthenticated client is kept off a peer's identity only while that peer is connected with authentication to the same Relay or Signal instance.
+- **Login.** Management accepts a new auth key from any client that logs in with the peer's WireGuard key, so a token is only as strong as that login.
+- **No authorization.** Relay and Signal know which peer is connecting, but they do not check whether two peers may talk to each other. Access control still happens on Management and on the peers.
 
 ## Settings reference
 
 | Where | Setting | Description |
 |-------|---------|-------------|
-| Management (`management.json`) | `PeerAuth.SigningKeyFile` | PEM PKCS#8 Ed25519 private key that signs the tokens. Unset: peer authentication is off. |
-| Relay, Signal | `NB_PEER_AUTH_PUBLIC_KEYS` (`--peer-auth-public-keys`) | Comma-separated base64 Ed25519 public keys of Management. Any number of keys; tokens signed by any of them are accepted. |
-| Relay, Signal | `NB_PEER_AUTH_REQUIRED` (`--peer-auth-required`) | Refuse peers that present no signed token. Default `false`. Requires public keys. On the Relay it replaces `NB_AUTH_SECRET`. |
+| Management (`management.json`) | `PeerAuth.SigningKeyFile` | PEM PKCS#8 ML-DSA-44 + Ed25519 private key that signs the tokens. Create it with `peer-auth-keygen`. Unset: peer authentication is off. |
+| Relay, Signal | `NB_PEER_AUTH_PUBLIC_KEYS` (`--peer-auth-public-keys`) | Comma-separated base64 ML-DSA-44 + Ed25519 public keys of Management. Tokens signed by any of them are accepted. |
+| Relay, Signal | `NB_PEER_AUTH_REQUIRED` (`--peer-auth-required`) | Refuse peers that present no token. Default `false`. Requires public keys. On the Relay, it replaces `NB_AUTH_SECRET`. |
 | Relay | `NB_AUTH_SECRET` (`--auth-secret`) | Shared secret that admits peers without authentication. Required unless `NB_PEER_AUTH_REQUIRED` is set, and not allowed with it. |
 | Relay, Signal | `NB_PEER_AUTH_HOSTNAMES` (`--peer-auth-hostnames`) | Comma-separated hostnames accepted in proofs. Unset: no hostname check. |
-| Relay, Signal | `NB_PEER_AUTH_CHECK_TIME` (`--peer-auth-check-time`) | Refuse proofs signed more than 10 minutes away from the local clock. Default `false`. |
+| Relay, Signal | `NB_PEER_AUTH_CHECK_TIME` (`--peer-auth-check-time`) | Refuse proofs signed more than 10 minutes away from the server clock. Default `false`. |
 | Combined (`config.yaml`) | `server.peerAuth.signingKeyFile`, `.hostnames`, `.required`, `.checkTime` | Same meaning, for the combined server and its built-in Relay and Signal. The key file is generated if missing. With the built-in Relay, `.required` replaces `server.authSecret`. |
