@@ -90,7 +90,7 @@ The following version pins are used in these self-hosted NetBird examples:
 
 | Component | Version |
 | --- | --- |
-| Bundled Traefik | `traefik:v3.7.18` |
+| Bundled Traefik | `traefik:v3.7.23` |
 | CrowdSec | `crowdsecurity/crowdsec:v1.8.1` |
 | Traefik CrowdSec bouncer plugin | `v1.7.1` |
 
@@ -100,7 +100,7 @@ The following version pins are used in these self-hosted NetBird examples:
 
 You can subscribe to release notifications on each GitHub repository using **Watch → Custom → Releases**. Check security advisories and upstream support status as well as the installer defaults when planning updates.
 
-Full version tags such as `traefik:v3.7.18` and `crowdsecurity/crowdsec:v1.8.1` select specific releases. A minor-version tag such as `traefik:v3.7` can fetch a newer patch image without a Compose edit. For controlled rollouts, use full version tags for all images, or image digests when you need immutable references, and update them deliberately after validation.
+Full version tags such as `traefik:v3.7.23` and `crowdsecurity/crowdsec:v1.8.1` select specific releases. A minor-version tag such as `traefik:v3.7` can fetch a newer patch image without a Compose edit. For controlled rollouts, use full version tags for all images, or image digests when you need immutable references, and update them deliberately after validation.
 
 ### Before changing a version
 
@@ -131,9 +131,9 @@ Full version tags such as `traefik:v3.7.18` and `crowdsecurity/crowdsec:v1.8.1` 
 
 Change one component at a time so you can identify regressions. Edit that service's `image:` in `docker-compose.yml` to the version or digest you selected, preserving its existing environment, labels, networks, and volume mounts. If the image is supplied through a Compose variable, update that variable instead.
 
-For this Traefik update, set `image: traefik:v3.7.18` on the `traefik` service in a quickstart installation. For an enterprise installation using `image: traefik:${NETBIRD_TRAEFIK_TAG}`, set `NETBIRD_TRAEFIK_TAG=v3.7.18` in the Compose project's `.env` file.
+To upgrade within the Traefik 3.7 series on a quickstart installation or a deployment migrated from embedded Caddy, set `image: traefik:v3.7.23` on the `traefik` service. For an enterprise installation using `image: traefik:${NETBIRD_TRAEFIK_TAG}`, set `NETBIRD_TRAEFIK_TAG=v3.7.23` in the Compose project's `.env` file.
 
-For Traefik, also check [header handling](#traefik-header-handling) and the [Docker network setting](#traefik-docker-network) before recreating the container.
+Before recreating Traefik, review the [security fixes](#traefik-security-fixes), [header handling](#traefik-header-handling), and [Docker network setting](#traefik-docker-network).
 
 Validate the configuration before applying it:
 
@@ -157,6 +157,7 @@ For Traefik, pull and recreate its service after editing its image:
 ```bash
 docker compose pull traefik
 docker compose up -d --no-deps traefik
+docker compose exec traefik traefik version
 docker compose logs --tail=100 traefik
 ```
 
@@ -187,18 +188,30 @@ Restore the previous image digest or full version tag and any configuration chan
 When rolling Traefik back to a release older than `v3.7.12`, also remove the `aliasHeadersStrategy` flags added in [Traefik header handling](#traefik-header-handling). Those releases do not recognize the option and fail to start with `field not found, node: aliasHeadersStrategy`.
 
 <Warning>
-Traefik v3.0.0 through v3.7.11 are affected by header-alias spoofing ([GHSA-rf44-j88r-hh8c](https://github.com/traefik/traefik/security/advisories/GHSA-rf44-j88r-hh8c)). Removing `aliasHeadersStrategy` so those releases can start restores that vulnerable handling: a client can send an alias of a header Traefik wrote, and a backend that treats those names as the same variable can read the client's value instead. Do not expose an affected rollback version to untrusted traffic. Return to `v3.7.18` or a newer release you have verified, with `aliasHeadersStrategy` set to `delete`, once service is restored.
+Traefik v3.0.0 through v3.7.11 are affected by header-alias spoofing ([GHSA-rf44-j88r-hh8c](https://github.com/traefik/traefik/security/advisories/GHSA-rf44-j88r-hh8c)). Removing `aliasHeadersStrategy` so those releases can start restores that vulnerable handling: a client can send an alias of a header Traefik wrote, and a backend that treats those names as the same variable can read the client's value instead. Do not expose an affected rollback version to untrusted traffic. When you restore a patched release, set `aliasHeadersStrategy` back to `delete`.
 
-Traefik v3.0.0 through v3.7.17 are also affected by a path-based authorization bypass ([GHSA-cp28-5662-543f](https://github.com/traefik/traefik/security/advisories/GHSA-cp28-5662-543f)). If a backend strips path parameters and is shared by an unauthenticated router and a router that protects paths with authentication or authorization middleware, a request such as `/public/..;x/admin` can bypass that middleware. Restrict untrusted traffic while using an affected rollback version, and return to `v3.7.18` or a newer release you have verified once service is restored.
+Traefik v3.0.0 through v3.7.17 are also affected by a path-based authorization bypass ([GHSA-cp28-5662-543f](https://github.com/traefik/traefik/security/advisories/GHSA-cp28-5662-543f)). If a backend strips path parameters and is shared by an unauthenticated router and a router that protects paths with authentication or authorization middleware, a request such as `/public/..;x/admin` can bypass that middleware. Restrict untrusted traffic until you restore a release that includes the [Traefik security fixes](#traefik-security-fixes).
 </Warning>
 
 If the release migrated stored data or configuration in a way the older version cannot read, stop the affected service and [restore its pre-upgrade backup](/selfhosted/maintenance/backup) before starting the older image. Changing an image tag does not undo a database migration.
 
 ## Migration Notes
 
+### Traefik security fixes
+
+For Traefik 3.7, [update the image](#apply-the-update) to `v3.7.23` or a later 3.7 patch. For Traefik 3.8, use `v3.8.3` or a later 3.8 patch. These releases address three security advisories published on December 18, 2026.
+
+- [Memory exhaustion in the Compress middleware](https://github.com/traefik/traefik/security/advisories/GHSA-jh7r-pf92-7jp8)
+- [External authentication bypass in the Kubernetes Ingress NGINX provider](https://github.com/traefik/traefik/security/advisories/GHSA-h7j7-gm2j-mq6j)
+- [Stalled TLS handshakes on TCP routers that terminate TLS](https://github.com/traefik/traefik/security/advisories/GHSA-7vpc-68c2-vjw4)
+
+The bundled configuration does not enable Compress or the Kubernetes Ingress NGINX provider. The optional NetBird Proxy TCP router uses TLS passthrough.
+
+If you added a TCP router that terminates TLS, use an entry point with a nonzero [`respondingTimeouts.readTimeout`](https://doc.traefik.io/traefik/v3.7/reference/install-configuration/entrypoints/). Patched versions use this value to limit the TLS handshake. The bundled `websecure` entry point sets it to `0` for long-lived gRPC streams, which disables the timeout.
+
 ### Traefik header handling
 
-Traefik v3.7.12 introduced `aliasHeadersStrategy` and warns when it is unset. The installers require at least `v3.7.13` for the option's header-sanitization fix. When upgrading to `v3.7.18`, add these settings to the existing `services.traefik.command` list in `docker-compose.yml`:
+Traefik v3.7.12 introduced `aliasHeadersStrategy` and warns when it is unset. The installers require at least `v3.7.13` for the option's header-sanitization fix. Check that both settings are present in the `services.traefik.command` list in `docker-compose.yml`.
 
 ```yaml
       - '--entrypoints.web.http.aliasHeadersStrategy=delete'
