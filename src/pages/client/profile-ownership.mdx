@@ -245,9 +245,11 @@ On Windows, the daemon ties the connection of a user's profile to that user's Wi
 
 The daemon applies this to a profile that has an owner and was registered with SSO. It never applies it to a profile registered with a setup key, which is the connection of the machine, or to a profile without an owner.
 
+For a profile that was registered before NetBird recorded how it was registered, the daemon learns this at the next login, or while the profile is connected and login expiration applies to the peer. With login expiration off, the daemon cannot tell. Use [strict session isolation](#strict-session-isolation), or deregister the profile and log in again.
+
 | Event | Result |
 | --- | --- |
-| Another user takes the console while the owner's profile is connected | After a 2 second grace period, the daemon disconnects the profile. |
+| Another user takes the console while the owner's profile is connected | The daemon disconnects the profile at once. |
 | The owner returns to the console | The daemon reconnects the profile. If nobody is at the console and exactly one user with a disconnected profile has a session, for example over remote desktop, that user's profile reconnects. |
 | Another user tries to connect the owner's profile | The daemon refuses the request. |
 | The daemon starts, and the active profile belongs to a user who is not at the console | The profile stays disconnected until its owner is at the console. |
@@ -261,13 +263,15 @@ By default, the daemon disconnects a profile only when another user takes the co
 
 Set the [`strictSessionIsolation`](/client/mdm-integration#strictSessionIsolation) MDM key to `true` to also:
 
-- Disconnect the profile when the owner signs out, or leaves the console with no other user there.
+- Disconnect the profile when the owner signs out, or leaves the console with no other user there. The daemon waits 2 seconds first, so that a session can move to remote desktop.
 - Apply the isolation to profiles that were registered before NetBird recorded how they were registered.
 - Restrict the NetBird interface with a Windows Filtering Platform filter. Only the owner and the SYSTEM, LocalService, and NetworkService accounts can send or receive traffic on the interface, for IPv4 and IPv6. Processes of other signed-in users cannot use the connection, including a user who is signed in at the same time as the owner.
 
 If the daemon cannot install the filter, it disconnects the profile. If it cannot read the MDM policy, strict mode stays on. The daemon reads the key on every evaluation, so a change applies without a restart.
 
 The filter allows the three service accounts because Windows services run as them on behalf of any user.
+
+The filter blocks every other account, including virtual service accounts such as `NT SERVICE\MSSQLSERVER` or `IIS APPPOOL\DefaultAppPool`. A service that runs under such an account cannot send or receive traffic over NetBird in strict mode. If the profile uses an exit node, all traffic goes through the NetBird interface, so other accounts have no internet access while the owner's profile is connected.
 
 ### Turn off session isolation
 
