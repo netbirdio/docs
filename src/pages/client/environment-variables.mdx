@@ -121,6 +121,33 @@ These control the exponential backoff when the client loses its connection to th
 | `NB_DISABLE_SSH_CONFIG` | All | Prevent the client from writing NetBird peer entries into the system SSH config directory (`/etc/ssh/ssh_config.d/99-netbird.conf` on Unix, `%PROGRAMDATA%\ssh\ssh_config.d\99-netbird.conf` on Windows). By default, the client adds `Host` blocks so you can `ssh peer-name` without specifying the IP. |
 | `NB_FORCE_SSH_CONFIG` | All | Write the SSH config entries even when the peer count exceeds the default limit of 200. Without this, the client skips SSH config generation for large networks to avoid slow file writes. |
 
+## HTTP proxy
+
+The client can reach the Management, Signal, Flow, and Relay services through an HTTP proxy that supports the `CONNECT` method. Set the variables on the daemon process, see [Setting environment variables](#setting-environment-variables).
+
+| Variable | Platform | Description |
+|---|---|---|
+| `NB_PROXY_URL` | All | URL of the proxy, for example `http://proxy.example.com:3128` or `https://user:password@proxy.example.com:3128`. Takes precedence over `HTTPS_PROXY` and `HTTP_PROXY`. A value without a scheme is treated as `host:port` of an HTTP proxy. |
+| `HTTPS_PROXY`, `https_proxy` | All | Used when `NB_PROXY_URL` is not set. The lowercase name is read first. |
+| `HTTP_PROXY`, `http_proxy` | All | Used when neither `NB_PROXY_URL` nor `HTTPS_PROXY` is set. |
+| `NO_PROXY`, `no_proxy` | All | Comma-separated hosts, domains, or CIDR ranges that connect directly. Loopback addresses are never proxied. A CIDR range only matches targets configured as an IP address, not a host name that resolves into the range, so list the host name or domain as well. |
+
+Without any of these variables the client connects directly, as before. A daemon that already has `HTTPS_PROXY` or `HTTP_PROXY` set starts using that proxy for these services after an upgrade. To keep connecting directly, list their hosts in `NO_PROXY`.
+
+- The client opens a `CONNECT` tunnel to the target and runs the connection to the service inside it. The proxy sees the destination host and port. It cannot read the traffic when the service connection uses TLS, which is the case for `https://` and `rels://` addresses. A plain `http://` or `rel://` address is readable by the proxy.
+- Only `http` and `https` proxy URLs are supported. With an `https` proxy the client verifies the proxy certificate against the system root certificates. Credentials in the URL are sent as HTTP Basic authentication.
+- A proxy setting that is not a valid URL stops the connection with an error that names the variable but not its value, instead of falling back to a direct connection.
+- The client logs the proxy host and the variable it came from once, without credentials.
+- The proxy has to allow `CONNECT` to the ports of your Management, Signal, Flow, and Relay endpoints.
+
+### Relay and peer-to-peer traffic
+
+When the proxy applies to a Relay address, the client connects to that relay over WebSocket only, because QUIC runs over UDP and cannot pass through a `CONNECT` proxy. This also applies when `NB_RELAY_TRANSPORT=quic` is set. If the address is excluded with `NO_PROXY`, the client keeps using both transports.
+
+The proxy does not turn on relay mode. WireGuard, ICE, and STUN traffic is UDP and does not go through the proxy, so peers still connect directly when UDP is open. To keep all peer traffic on the relay, set `NB_FORCE_RELAY=true` as well, see [ICE and connectivity](#ice-and-connectivity). An MDM [`forceRelay`](/client/mdm-integration#forceRelay) setting takes precedence over that variable.
+
+Other HTTP requests the client makes, such as the SSO login flow and update checks, are not covered by `NB_PROXY_URL`.
+
 ## Relay
 
 | Variable | Platform | Description |
