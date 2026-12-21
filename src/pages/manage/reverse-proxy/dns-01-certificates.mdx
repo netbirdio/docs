@@ -1,0 +1,220 @@
+import {Note, Warning} from "@/components/mdx"
+
+export const description =
+    'Issue TLS certificates for the NetBird Reverse Proxy with the ACME DNS-01 challenge through Cloudflare, AWS Route 53, or Google Cloud DNS, without exposing port 80 or 443 to the certificate authority.'
+
+# DNS-01 Certificates
+
+By default the proxy proves domain ownership to Let's Encrypt with the `tls-alpn-01` challenge on port 443, or with `http-01` on port 80. Both require the certificate authority to reach the proxy from the internet.
+
+With the `dns-01` challenge, the proxy instead publishes a TXT record at `_acme-challenge.<domain>` through your DNS provider's API. The certificate authority only reads DNS, so a proxy that is not reachable from the internet can obtain publicly trusted certificates, including wildcard certificates.
+
+This page applies to proxies you run yourself: [self-hosted deployments](/manage/reverse-proxy#self-hosted-proxy-setup) and [Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy).
+
+<Note>
+DNS-01 needs a proxy version that supports it. An older proxy does not know the `dns-01` challenge type and keeps using `tls-alpn-01`, so update the `netbirdio/reverse-proxy` image before changing the configuration.
+</Note>
+
+## When to use DNS-01
+
+- The proxy has **no public inbound ports**, for example a private proxy that serves [NetBird-Only Access](/manage/reverse-proxy/authentication#net-bird-only-access-private-services) services.
+- A load balancer or CDN in front of the proxy does not pass through the `acme-tls/1` ALPN protocol that `tls-alpn-01` needs.
+- You want **one wildcard certificate** for all services under a domain instead of one certificate per service.
+
+DNS-01 is built in for three DNS providers: Cloudflare, AWS Route 53, and Google Cloud DNS. For any other provider, issue the certificate with an external ACME client and serve it from disk, as described in [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound).
+
+## Enable DNS-01
+
+Set these environment variables on the proxy container:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `NB_PROXY_ACME_CERTIFICATES` | Set to `true` to enable automatic certificates. | `false` |
+| `NB_PROXY_ACME_CHALLENGE_TYPE` | Set to `dns-01`. | `tls-alpn-01` |
+| `NB_PROXY_ACME_DNS_PROVIDER` | DNS provider: `cloudflare`, `route53`, or `gcloud`. Required with `dns-01`. | - |
+| `NB_PROXY_ACME_DNS_WILDCARD` | Cover service domains with one wildcard certificate per parent domain. Set to `false` for one certificate per service domain. See [Wildcard certificates](#wildcard-certificates). | `true` |
+| `NB_PROXY_ACME_DNS_FOLLOW_CNAME` | Follow a CNAME at each `_acme-challenge` name. See [Delegate the challenge with a CNAME](#delegate-the-challenge-with-a-cname). | `false` |
+| `NB_PROXY_ACME_DNS_RESOLVERS` | Comma-separated recursive resolvers (`host` or `host:port`) used for the propagation check and CNAME lookups. | System resolvers |
+
+The other ACME variables keep their meaning: `NB_PROXY_ACME_DIRECTORY` selects the certificate authority, and `NB_PROXY_ACME_EAB_KID` with `NB_PROXY_ACME_EAB_HMAC_KEY` configure External Account Binding. With `dns-01`, the two EAB variables must be set together or the proxy refuses to start.
+
+The credentials for the DNS provider come from the provider's own environment variables, shown in [DNS provider credentials](#dns-provider-credentials). They are read once at startup, so restart the proxy after rotating them.
+
+The proxy refuses to start when `dns-01` is selected without a provider, with an unknown provider, or without credentials. That check does not verify permissions: a token that cannot edit the zone shows up at the first order as a failed certificate and a warning in the proxy log.
+
+<Note>
+For a first test, point the proxy at the Let's Encrypt staging environment to stay clear of production rate limits: `NB_PROXY_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`. Staging certificates are not trusted by browsers. When you switch back to production, the proxy replaces the staging certificates automatically.
+</Note>
+
+## DNS provider credentials
+
+Plain environment values are visible to anyone who can inspect the container. Where the provider supports it, pass the credential as a file, such as a Docker or Kubernetes secret.
+
+### Cloudflare
+
+Create an API token with the **Zone / DNS / Edit** and **Zone / Zone / Read** permissions, scoped to the zone of your service domains, or to the challenge zone when you [delegate the challenge](#delegate-the-challenge-with-a-cname).
+
+```yaml
+services:
+  proxy:
+    image: netbirdio/reverse-proxy:latest
+    environment:
+      NB_PROXY_ACME_CERTIFICATES: "true"
+      NB_PROXY_ACME_CHALLENGE_TYPE: "dns-01"
+      NB_PROXY_ACME_DNS_PROVIDER: "cloudflare"
+      CLOUDFLARE_DNS_API_TOKEN_FILE: "/run/secrets/cloudflare_dns_api_token"
+    secrets:
+      - cloudflare_dns_api_token
+
+secrets:
+  cloudflare_dns_api_token:
+    file: ./cloudflare_dns_api_token.txt
+```
+
+`CLOUDFLARE_ZONE_API_TOKEN_FILE` optionally names a separate token that only has **Zone / Zone / Read**. To pass the tokens directly instead of as files, use `CLOUDFLARE_DNS_API_TOKEN` and `CLOUDFLARE_ZONE_API_TOKEN`.
+
+### AWS Route 53
+
+Credentials are resolved by the AWS SDK: environment variables, a shared credentials file (`AWS_PROFILE`, `AWS_SHARED_CREDENTIALS_FILE`), an EC2 instance role, or an EKS IAM role for the service account.
+
+```yaml
+services:
+  proxy:
+    image: netbirdio/reverse-proxy:latest
+    environment:
+      NB_PROXY_ACME_CERTIFICATES: "true"
+      NB_PROXY_ACME_CHALLENGE_TYPE: "dns-01"
+      NB_PROXY_ACME_DNS_PROVIDER: "route53"
+      AWS_ACCESS_KEY_ID: "<access-key-id>"
+      AWS_SECRET_ACCESS_KEY: "<secret-access-key>"
+      AWS_REGION: "us-east-1"
+      # Optional: skip the hosted zone lookup.
+      # AWS_HOSTED_ZONE_ID: "<hosted-zone-id>"
+```
+
+The AWS SDK has no file variant for the access keys. To keep them out of the environment, mount a credentials file as a secret and set `AWS_SHARED_CREDENTIALS_FILE`, or use a role. With an instance role or an IAM role for the service account, leave out `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and set `AWS_REGION` if the environment does not provide it.
+
+The minimal IAM policy, with your hosted zone ID in place of `<hosted-zone-id>`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "route53:GetChange",
+      "Resource": "arn:aws:route53:::change/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "route53:ListHostedZonesByName",
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "route53:ChangeResourceRecordSets",
+        "route53:ListResourceRecordSets"
+      ],
+      "Resource": "arn:aws:route53:::hostedzone/<hosted-zone-id>"
+    }
+  ]
+}
+```
+
+### Google Cloud DNS
+
+Create a service account with the `roles/dns.admin` role on the project that hosts the zone, and mount its key file into the container:
+
+```yaml
+services:
+  proxy:
+    image: netbirdio/reverse-proxy:latest
+    environment:
+      NB_PROXY_ACME_CERTIFICATES: "true"
+      NB_PROXY_ACME_CHALLENGE_TYPE: "dns-01"
+      NB_PROXY_ACME_DNS_PROVIDER: "gcloud"
+      GCE_PROJECT: "<project-id>"
+      GCE_SERVICE_ACCOUNT_FILE: "/etc/netbird/gcloud-dns.json"
+    volumes:
+      - ./gcloud-dns.json:/etc/netbird/gcloud-dns.json:ro
+```
+
+On Compute Engine or GKE with Workload Identity, or anywhere Application Default Credentials are configured (`GOOGLE_APPLICATION_CREDENTIALS`), leave out `GCE_SERVICE_ACCOUNT_FILE`. `GCE_PROJECT` can then also be left out when the metadata server provides the project.
+
+## Wildcard certificates
+
+By default a service domain such as `app.proxy.example.com` is covered by one certificate for `*.proxy.example.com`, which all sibling services share. Compared with one certificate per service, this means:
+
+- **Fewer orders.** A new service under the same domain is served at once from the existing certificate, and the proxy stays well inside the certificate authority's rate limits.
+- **Service names stay out of Certificate Transparency logs.** Only the wildcard name is logged.
+- **A wider key scope.** The wildcard key is valid for every one-label name under the domain.
+
+A wildcard covers exactly one label: `a.b.proxy.example.com` is not covered by `*.proxy.example.com` and gets `*.b.proxy.example.com`. The proxy never orders a wildcard for a public suffix or a top-level domain. A name such as `user.github.io` gets a certificate for the exact name.
+
+Set `NB_PROXY_ACME_DNS_WILDCARD=false` for one certificate per service domain.
+
+<Warning>
+With per-service certificates and a wildcard DNS record such as `*.proxy.example.com` pointing at the proxy, each challenge record is created below a name that only exists through that wildcard. On DNS hosts that apply the standard wildcard rules (RFC 4592), a name with records below it stops matching the wildcard while the challenge record exists, so the service briefly stops resolving. Cloudflare keeps answering from the wildcard. Keep the default wildcard certificates unless you have tested this with your DNS host.
+</Warning>
+
+## Delegate the challenge with a CNAME
+
+By default the challenge record is written at `_acme-challenge.<domain>` itself, and a CNAME at that name is ignored.
+
+To keep the DNS credential away from your main zone, delegate the challenge to a separate zone:
+
+1. Set `NB_PROXY_ACME_DNS_FOLLOW_CNAME=true`.
+2. Add a CNAME for each challenge name that points into the challenge zone, for example `_acme-challenge.proxy.example.com CNAME proxy.acme.example.net`.
+3. Give the DNS credential write access to the challenge zone only.
+
+Each challenge name needs its own explicit CNAME. In a zone with a wildcard record, a challenge name without one follows the wildcard's target, and several names then share one TXT name. Orders close in time fail in that case.
+
+With split-horizon DNS, set `NB_PROXY_ACME_DNS_RESOLVERS` to public recursive resolvers, so the CNAME lookups and the propagation check see what the certificate authority sees.
+
+## How issuance and renewal work
+
+- Certificates are ordered only for service domains the proxy receives from the management server. A TLS handshake for any other name never starts an order.
+- Issuance runs in the background and usually takes from 30 seconds to a few minutes, most of it waiting for the TXT record to propagate. The service stays in `certificate_pending` until then.
+- A failed first order is retried with a backoff that grows from 5 minutes to 1 hour.
+- Certificates are renewed after two thirds of their lifetime, at most 30 days before they expire. The current certificate is served until the new one is in place, and a failed renewal is retried every hour.
+- Certificates use ECDSA P-256 keys. Unlike `tls-alpn-01`, no additional RSA certificate is issued for clients without ECDSA support.
+- The ACME account key is stored as `acme_dns01_account+key` in `NB_PROXY_CERTIFICATE_DIRECTORY`. Keep that directory on a persistent volume.
+
+Each certificate issued over DNS-01 records the ACME directory it came from. After `NB_PROXY_ACME_DIRECTORY` changes, for example from staging to production, the proxy orders replacements automatically and serves the old certificates until the new ones are issued. Certificates issued over `tls-alpn-01` or `http-01` carry no such record and are kept as they are: delete them from the certificate directory to force new ones.
+
+## Multiple proxy instances
+
+Instances that share `NB_PROXY_CERTIFICATE_DIRECTORY` share the account key and the certificates. `NB_PROXY_CERT_LOCK_METHOD` coordinates them as it does for the other challenge types: one instance orders or renews each certificate and the others load it from the shared directory. See [Running Multiple Proxy Instances](/selfhosted/maintenance/scaling/multiple-proxy-instances).
+
+## Tuning
+
+Each provider reads optional variables for the TXT record TTL and the propagation check. Values are in seconds.
+
+| Provider | TTL | Propagation timeout | Polling interval |
+|----------|-----|---------------------|------------------|
+| `cloudflare` | `CLOUDFLARE_TTL` (120, the minimum) | `CLOUDFLARE_PROPAGATION_TIMEOUT` (120) | `CLOUDFLARE_POLLING_INTERVAL` (2) |
+| `route53` | `AWS_TTL` (10) | `AWS_PROPAGATION_TIMEOUT` (120) | `AWS_POLLING_INTERVAL` (4) |
+| `gcloud` | `GCE_TTL` (120) | `GCE_PROPAGATION_TIMEOUT` (180) | `GCE_POLLING_INTERVAL` (5) |
+
+## Troubleshooting
+
+**The proxy exits at startup.** The error names what is missing: the DNS provider, or the provider's credentials.
+
+**Services stay in `certificate_pending` or move to `certificate_failed`.** Check the proxy log for the order that failed:
+
+```bash
+docker compose logs proxy | grep -i -E 'acme|certificate'
+```
+
+- **The provider rejects the request.** The credential lacks permission for the zone. Compare it with the permissions in [DNS provider credentials](#dns-provider-credentials).
+- **The zone is not found.** The credential is scoped to a different zone or project than the one that holds the service domain.
+- **The propagation check times out.** The proxy cannot see the TXT record through its resolvers. With split-horizon DNS or a resolver that filters TXT lookups, set `NB_PROXY_ACME_DNS_RESOLVERS` to public resolvers, or raise the provider's propagation timeout.
+- **The certificate authority reports a rate limit.** Test against the staging directory first, and keep wildcard certificates enabled so sibling services share one order.
+
+## Related pages
+
+- [TLS certificate configuration](/manage/reverse-proxy#tls-certificate-configuration) - all certificate modes of the proxy.
+- [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound) - the same goal with an external ACME client, for DNS providers that are not built in.
+- [Bring Your Own Proxy](/manage/reverse-proxy/bring-your-own-proxy) - run a proxy for your NetBird Cloud account.
+- [Environment variable reference](/selfhosted/migration/enable-reverse-proxy#environment-variable-reference) - all proxy settings.
