@@ -22,13 +22,13 @@ When you define a [Network resource](/manage/networks) using a domain name (e.g.
 This means the routing peer must be able to resolve the domain. If it can't — for example, a Linux routing peer that isn't configured to use your Active Directory DNS — domain resource lookups will fail.
 
 <Note>
-This covers ordinary name-to-IP lookups (**A/AAAA** records) for the resource's own domain. Two cases still need a nameserver configured on the client:
+This covers **A** and **AAAA** lookups for the resource's own domain, plus **CNAME**, **MX**, **TXT**, **NS**, **SRV**, and **PTR** records on routing peers running **v0.74.0 or later** (older routing peers forward only **A** and **AAAA**). Two cases still need a nameserver configured on the client:
 
 - **Routing Peer DNS Resolution is disabled.** It's on by default, but can be turned off per account. With it off, the client resolves the name itself instead of asking the routing peer — so point the client at your internal DNS with a nameserver (or its network adapter's DNS).
-- **Active Directory.** A domain-joined client always needs a nameserver (`corp.example.com` → the DC), no matter how this setting is configured — see [Active Directory & Windows File Shares](/use-cases/remote-access/active-directory).
+- **Active Directory.** A domain-joined client needs a nameserver (`corp.example.com` → the DC) for DC-locator `SRV` records — always on routing peers older than v0.74.0, and on v0.74.0+ unless Routing Peer DNS Resolution is on and domain resources cover the needed names (see [Reaching a Domain Controller through a routing peer](#reaching-a-domain-controller-through-a-routing-peer) and [Active Directory & Windows File Shares](/use-cases/remote-access/active-directory)).
 </Note>
 
-To fix this, add the **routing peer's group** to the internal Nameserver's distribution groups — along with any client groups that resolve these names directly (Active Directory clients always do):
+To fix this, add the **routing peer's group** to the internal Nameserver's distribution groups — along with any client groups that resolve these names directly:
 
 1. Go to **Networking** → **DNS** → **Nameservers**
 2. Edit your internal DNS nameserver (or create one if it doesn't exist)
@@ -196,7 +196,7 @@ Edit the nameserver and toggle **Enable Nameserver** to OFF. Peers stop using it
 Before deleting a primary nameserver, create a new primary first, or peers will revert to their original DNS settings.
 </Note>
 
-1. Click the nameserver
+1. Open the actions menu (⋮) on the nameserver row
 2. Click **Delete** and confirm
 
 ---
@@ -213,8 +213,8 @@ Setting up remote access to AD file shares, DFS, and domain login end to end? Se
 
 With [Routing Peer DNS Resolution](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution) on (the default), a domain resource is enough for a plain file share — the routing peer resolves its name-to-IP (`A`/`AAAA`) lookup. **Active Directory needs more:**
 
-- **What it needs** — a domain-joined client needs a **nameserver** (`corp.example.com` → the DC) for the `SRV` / DC-locator records that logon and DFS depend on. It only works once the DC itself is reachable through the peer.
-- **Why a domain resource isn't enough** — the routing peer serves only `A`/`AAAA`, not `SRV` / DC-locator records. And once it's the client's resolver for the domain, the client stops asking anywhere else — it won't separately query the DC for the records it's missing. So a plain domain resource silently leaves out exactly the records AD login and DFS need.
+- **What it needs** — a domain-joined client needs a **nameserver** (`corp.example.com` → the DC) for the `SRV` / DC-locator records that logon and DFS depend on. Keep the nameserver on routing peers older than **v0.74.0** (which forward only `A`/`AAAA`). On routing peers running **v0.74.0 or later**, if the client has neither a nameserver nor ordinary private DNS, Routing Peer DNS Resolution requires a wildcard domain resource (such as `*.corp.example.com`) for DC-locator subdomains plus an exact `corp.example.com` resource when DFS resolves the apex domain itself. The nameserver only works once the DC itself is reachable through the peer.
+- **Why a bare domain resource isn't enough** — routing peers before v0.74.0 do not forward `SRV` queries at all, and even on v0.74.0+ the routing peer only receives queries for names covered by a resource domain, so a bare resource like `corp.example.com` does not cover DC-locator names such as `_ldap._tcp.dc._msdcs.corp.example.com`. Without a nameserver (or, on v0.74.0+, a wildcard resource covering those subdomains), those names go to the client's regular DNS, which usually can't answer them for a remote client. So a plain domain resource silently leaves out exactly the records AD login and DFS need.
 
 This is the same on Windows and Linux clients.
 
