@@ -1,5 +1,5 @@
 export const description =
-  "Linux-specific NetBird client troubleshooting: setting the debug log level (systemd, service, Docker) and host-based firewalls."
+  "Linux-specific NetBird client troubleshooting: setting the debug log level (systemd, service, Docker), host-based firewalls, and SELinux."
 
 # NetBird client on Linux
 
@@ -40,3 +40,51 @@ docker run --rm --name PEER_NAME --hostname PEER_NAME --cap-add=NET_ADMIN --cap-
 ## Host-based firewall
 
 NetBird manages its own rules, but UFW, firewalld, or endpoint security software can conflict and silently drop traffic. See [Ports & Firewalls: Host-based firewalls](/about-netbird/ports-and-firewalls#host-based-firewalls) for UFW and firewalld symptoms, remediation, and diagnostic commands.
+
+## SELinux
+
+The [`netbird-selinux` package](/get-started/install/linux#se-linux-fedora-and-rhel-based-distributions) confines the NetBird daemon to the `netbird_t` domain.
+
+### Booleans
+
+| Boolean | Default | Effect when on |
+| --- | --- | --- |
+| `netbird_ssh_sessions` | on | The built-in SSH server can start user sessions. |
+| `netbird_debug_bundle` | on | Debug bundles can read the journal and list the firewall state. |
+| `netbird_bind_all_ports` | off | The daemon can bind any unreserved TCP port. Needed for SSH remote port forwarding and the local metrics endpoint (default `127.0.0.1:9191`). |
+| `netbird_read_user_home` | off | The daemon can read files in user home directories. Needed to include the desktop UI log (`~/.config/netbird/gui-client.log`) in debug bundles. |
+
+Change a boolean with `setsebool`. The `-P` flag keeps the setting across reboots:
+
+```bash
+sudo setsebool -P netbird_bind_all_ports=on
+sudo setsebool -P netbird_read_user_home=on
+```
+
+### Check the daemon's domain
+
+```bash
+ps -eZ | grep netbird
+```
+
+The daemon's line shows `netbird_t`. The package restarts a running daemon when it is installed. If the daemon still shows another domain, restart it:
+
+```bash
+sudo systemctl restart netbird
+```
+
+### Routing table name
+
+The daemon names its routing table in `/etc/iproute2/rt_tables.d/netbird.conf`. The policy gives this file its own SELinux type, so the daemon can write it without write access to the rest of the directory.
+
+### Find denials
+
+```bash
+sudo ausearch -m avc -c netbird
+```
+
+On a system without `auditd`, search the journal instead:
+
+```bash
+sudo journalctl -b | grep 'avc:  denied' | grep netbird
+```
