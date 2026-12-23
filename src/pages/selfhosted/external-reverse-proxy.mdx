@@ -647,6 +647,14 @@ On a deployment migrated with `migrate-to-enterprise.sh`, use `grpc_pass grpc://
 
 To put the NetBird server behind Cloudflare's proxy (the orange cloud), make the changes below, then close the direct path. Cloudflare decrypts the HTTPS it proxies, so it can read dashboard and REST API traffic. Management, Signal and peer traffic stay encrypted with the peers' WireGuard keys.
 
+<Note>
+**Expect regular client reconnects, but only while the domain is proxied.** Cloudflare's proxy resets the clients' gRPC streams: Management every two to four minutes, Signal every 10 minutes. Clients reconnect on their own within a few seconds, so these resets do not mean the setup is wrong.
+
+Resets do not interrupt traffic: established peer-to-peer and relayed connections stay up. A policy change made during a reset applies when the client reconnects, usually within two seconds. Until then, the client keeps its previous rules.
+
+Client logs show Management resets as `disconnected from the Management service` with `INTERNAL_ERROR` or `job stream disconnected` with `524`, and Signal resets as `disconnected from the Signal service` with `PROTOCOL_ERROR`.
+</Note>
+
 ### Cloudflare settings
 
 - **gRPC on**, under the zone's **Network** settings. While it is off, the dashboard loads but clients fail with `403 (Forbidden)` and `received unexpected content-type "text/html; charset=UTF-8"`.
@@ -663,6 +671,8 @@ server:
   stuns:
     - uri: "stun:stun-us.example.com:3478"   # your external relay's DNS-only name
 ```
+
+**Relayed traffic.** Peers that cannot connect directly use the server's built-in relay on the proxied domain, so their traffic also crosses Cloudflare, which can add latency. To keep relayed traffic off Cloudflare, use an [external relay](/selfhosted/maintenance/scaling/set-up-external-relays) on a DNS-only name.
 
 **Client IPs.** Until the server trusts Cloudflare's [IP ranges](https://www.cloudflare.com/ips/), every peer's connection IP is a Cloudflare address, and so is the IP recorded on dashboard login audit events. Add them to `trustedHTTPProxies`:
 
