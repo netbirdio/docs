@@ -1,0 +1,138 @@
+import {Note} from "@/components/mdx";
+
+# FusionAuth with NetBird Self-Hosted
+
+[FusionAuth](https://fusionauth.io/) is a customer identity and access management (CIAM) platform. Its Community plan can be self-hosted at no cost and supports OpenID Connect and OAuth 2.0.
+
+## Management Setup (Recommended)
+
+Add FusionAuth as an external IdP directly in the NetBird Management Dashboard using the `oidc` (Generic OIDC) type.
+
+### Prerequisites
+
+- NetBird self-hosted with embedded IdP enabled
+- A FusionAuth instance served over HTTPS (for example `https://fusionauth.example.com`) with admin access
+- The NetBird server can reach FusionAuth and trusts its certificate (see [Keycloak with a certificate from an internal CA](/selfhosted/identity-providers/keycloak#keycloak-with-a-certificate-from-an-internal-ca) for the `docker-compose.override.yml` mount)
+
+### Step 1: Set the Tenant Issuer
+
+NetBird validates that the issuer you enter equals the `issuer` returned by FusionAuth's discovery document. FusionAuth derives that value from the tenant's **Issuer** setting, which defaults to `acme.com`.
+
+1. In the FusionAuth admin UI, go to **Tenants** and edit your tenant
+2. On the **General** tab, set **Issuer** to the public base URL of FusionAuth, for example `https://fusionauth.example.com`
+
+   Before saving, check which existing applications use this tenant. Changing
+   the tenant **Issuer** changes the issuer claim in newly issued tokens.
+   Applications that accept only one issuer can reject tokens during the
+   transition: switching an application's validator first makes it reject
+   tokens that FusionAuth still issues with the old issuer, while changing
+   FusionAuth first makes it reject tokens with the new issuer.
+
+   Where supported, configure affected applications to accept both the old
+   and new issuer values during the transition. After changing the tenant
+   issuer, verify the applications and remove the old issuer only after
+   outstanding old-issuer tokens have expired or been renewed. If dual-issuer
+   validation is unavailable, coordinate a maintenance window for the
+   issuer and validator changes, and plan for user reauthentication and
+   token renewal.
+3. Click **Save**
+4. Check the result:
+
+```bash
+curl -s https://fusionauth.example.com/.well-known/openid-configuration | jq .issuer
+```
+
+<Note>
+The Generic OIDC connector accepts an issuer, not a separate discovery URL. Dex discovers the provider through the issuer's standard `/.well-known/openid-configuration` endpoint; it does not use a `tenantId` query parameter from a manual discovery request. FusionAuth serves that endpoint for the **default tenant**. This setup therefore supports the default tenant only: set that tenant's **Issuer** to the public FusionAuth URL, and create the NetBird application and users in the same tenant. Adding `?tenantId=<tenant-id>` to a manual `curl` request does not configure NetBird to use another tenant.
+</Note>
+
+### Step 2: Get the Redirect URL from NetBird
+
+1. In the NetBird Dashboard, go to **Settings** → **Identity Providers** → **Add Identity Provider**
+2. Select **Generic OIDC** and copy the **Redirect URL** (`https://netbird.example.com/oauth2/callback`)
+
+### Step 3: Create an Application in FusionAuth
+
+1. Go to **Applications** → **Add**
+2. Enter the name `NetBird`
+3. Open the **OAuth** tab and set:
+   - **Authorized redirect URLs**: the Redirect URL from Step 2
+   - **Authorized post logout redirect URLs** *(optional)*: `https://netbird.example.com/oauth2/logout/callback`
+   - **Client authentication**: `Required`
+   - **Enabled grants**: `Authorization Code` (and `Refresh Token`)
+4. Click **Save**
+5. Edit the application again and copy the **Client Id** and **Client secret** from the application details
+
+6. Make sure the users who should sign in to NetBird are **registered** to this application, or the login is rejected by FusionAuth.
+
+### Step 4: Add FusionAuth in NetBird
+
+| Field | Value |
+|-------|-------|
+| Type | Generic OIDC |
+| Name | FusionAuth (or your preferred display name) |
+| Client ID | **Client Id** from Step 3 |
+| Client Secret | **Client secret** from Step 3 |
+| Issuer | `https://fusionauth.example.com` (exactly the value from Step 1) |
+
+Click **Add Provider**.
+
+### Step 5: Test the Connection
+
+1. Log out of NetBird and click the **FusionAuth** button on the login page
+2. Sign in with a registered FusionAuth user whose **Full name** is populated
+3. You should be redirected back to NetBird
+
+### Configuring JWT 'groups' Claim
+
+FusionAuth has no native `groups` claim. Its ID token carries a `roles` claim with the application roles of the user's registration. You can expose them as `groups` with a JWT populate lambda.
+
+<Note>
+This lambda approach follows FusionAuth's documented lambda mechanism but has **not been verified end to end with NetBird**. Decode an ID token after configuring it and confirm that `groups` is present before enabling JWT group sync.
+</Note>
+
+1. In FusionAuth, go to **Customizations** → **Lambdas** → **Add**
+2. Set **Type** to `JWT populate`, give it a name such as `NetBird groups`, and use:
+
+   ```javascript
+   function populate(jwt, user, registration) {
+     jwt.groups = registration.roles || [];
+   }
+   ```
+
+3. Click **Save**
+4. Edit the `NetBird` application → **JWT** tab, enable JWT settings if required, and select the lambda as the **Id Token populate lambda**
+5. Under the application's **Roles**, create the roles that should map to NetBird groups (for example `admins`, `developers`) and assign them to users in their registration
+6. In NetBird, go to **Settings** → **Groups**, enable **JWT group sync** and set **JWT claim** to `groups`
+
+---
+
+## Standalone Setup (Advanced)
+
+Using FusionAuth as the primary identity provider instead of the embedded IdP is not covered by a dedicated NetBird guide. The [embedded IdP](/selfhosted/identity-providers/local) with FusionAuth as an external provider is the simpler choice.
+
+## Troubleshooting
+
+### "Connector failed to initialize" / issuer mismatch
+
+- Compare the issuer in NetBird with `curl .../.well-known/openid-configuration | jq .issuer`. They must be identical. Fix the tenant **Issuer** (Step 1).
+
+### "Invalid redirect URI" error
+
+- The URL in **Authorized redirect URLs** must match NetBird's Redirect URL exactly.
+
+### User cannot sign in
+
+- Make sure the user is registered to the `NetBird` application and has a non-empty **Full name**. FusionAuth uses this value for the OIDC `name` claim required by NetBird.
+
+### `groups` claim missing
+
+- Confirm the lambda is selected as the **Id Token** lambda, not only the access token lambda, and that the user's registration has roles.
+
+---
+
+## Related Resources
+
+- [FusionAuth Documentation](https://fusionauth.io/docs)
+- [Generic OIDC](/selfhosted/identity-providers/generic-oidc)
+- [Embedded IdP Overview](/selfhosted/identity-providers/local)
