@@ -321,22 +321,23 @@ import {Badge} from "@/components/mdx"
 #### Code Blocks
 Code syntax highlighting (automatically available):
 
-```mdx
-\`\`\`bash
+````mdx
+```bash
 npm install
 npm run dev
-\`\`\`
-
-// Or use code groups for multiple languages
-<CodeGroup>
-  ```bash title="Installation"
-  npm install
-  ```
-  ```yarn title="Installation"
-  yarn install
-  ```
-</CodeGroup>
 ```
+
+// Or show alternatives as tabs, with a title for each
+<CodeGroup>
+```bash {{ title: 'npm' }}
+npm install
+```
+
+```bash {{ title: 'yarn' }}
+yarn install
+```
+</CodeGroup>
+````
 
 ## Thank you
 
