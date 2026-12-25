@@ -41,6 +41,7 @@ Before running the migration, ensure you have:
 - **jq**, **openssl**, and **curl** installed on the host
 - **Embedded IdP (Dex)** - the script only supports embedded IdP setups. External IdP deployments are not supported.
 - **Root or sudo access** to the machine running your NetBird deployment
+- A **separate [backup](/selfhosted/maintenance/backup) of your NetBird database and Management data volume** - `migrate.sh` copies configuration files only, not database data
 - A brief **maintenance window** - peers will need to reconnect after migration
 
 ## How the script works
@@ -49,7 +50,7 @@ The script runs through four phases automatically:
 
 **Phase 0 - Detection:** The script locates your installation directory (checking `$PWD`, `/opt/netbird`, and `/opt/wiretrustee`), validates the old setup by looking for `management.json` and `docker-compose.yml`, and detects your reverse proxy type (embedded Caddy, Traefik, or external), IdP type, Docker volumes, domain, store engine (SQLite/PostgreSQL/MySQL), encryption key, and relay secret. If `config.yaml` already exists, the script exits - it assumes you have already migrated.
 
-**Phase 1 - Backup:** A timestamped backup directory (e.g., `backup-20260217-143000`) is created containing copies of `docker-compose.yml`, `management.json`, `setup.env`, `base.setup.env`, `turnserver.conf`, `dashboard.env`, and the `artifacts/` directory if it exists. The script also records Docker volume and container state, and generates a `rollback.sh` script for reverting.
+**Phase 1 - Backup:** A timestamped backup directory (e.g., `backup-20260217-143000`) is created containing copies of `docker-compose.yml`, `management.json`, `setup.env`, `base.setup.env`, `turnserver.conf`, `dashboard.env`, and the `artifacts/` directory if it exists. The script also records Docker volume and container state, and generates a `rollback.sh` script for reverting. This backup covers configuration files and container/volume metadata only; it does not copy your database or Management data volume.
 
 **Phase 2 - Configuration generation:** The script generates three files:
 - `config.yaml` - the combined server configuration (server settings, auth, store config, reverse proxy settings)
@@ -81,6 +82,14 @@ chmod +x migrate.sh
 For embedded Caddy setups, the script starts Traefik automatically. Restrict untrusted traffic during the migration until you [verify the running Traefik version](#step-3-verify-the-migration-caddy-setups). Older copies of `migrate.sh` can install a version affected by [Traefik security advisories](/selfhosted/maintenance/upgrade#traefik-security-fixes).
 </Warning>
 
+Before running `migrate.sh`, inspect the actual mount backing `/var/lib/netbird` on your existing Management container:
+
+```bash
+# Replace netbird-management if your Management container has a different name
+docker inspect netbird-management \
+  --format '{{range .Mounts}}{{println .Destination "<-" .Type .Name .Source}}{{end}}'
+```
+
 If your NetBird installation is in the current directory:
 
 ```bash
@@ -93,7 +102,7 @@ If your installation is in a different directory:
 ./migrate.sh --install-dir /opt/netbird
 ```
 
-The script will display a summary of what it detected and ask for confirmation before making changes.
+The script will display a summary of what it detected and ask for confirmation before making changes. Compare the volume detected by `migrate.sh` with the `/var/lib/netbird` mount from `docker inspect` above. If the expected volume is missing or does not match, stop before cutting over so `netbird-server` does not start against an empty store.
 
 For automation or CI pipelines, use the `--non-interactive` flag to skip confirmation prompts:
 
@@ -138,20 +147,33 @@ If all three verification checks pass and you can access the dashboard, the migr
 
 For external proxy setups, the script generates the configuration files but leaves the actual cutover to you. After the script finishes, follow these steps:
 
-**1. Stop the old containers:**
+**1. Verify the Management data volume in the generated `docker-compose.yml`:**
+
+Confirm that `netbird-server` mounts the existing `/var/lib/netbird` volume or host path you recorded with `docker inspect netbird-management`. If your legacy Compose file used a custom named volume that the script did not match, starting the generated `docker-compose.yml` creates a new empty `netbird_data` volume and can start NetBird in first-run setup mode (`setup_required: true`). Before starting the new stack, point `netbird_data` at your existing volume:
+
+```yaml
+volumes:
+  netbird_data:
+    external: true
+    name: <your-existing-management-volume>
+```
+
+Stop and fix the volume mapping if it is absent or points to the wrong volume.
+
+**2. Stop the old containers:**
 
 ```bash
 cd /opt/netbird  # or your install directory
 docker compose down
 ```
 
-**2. Start the new containers:**
+**3. Start the new containers:**
 
 ```bash
 docker compose up -d
 ```
 
-**3. Update your reverse proxy routing.** The new setup exposes the dashboard at `127.0.0.1:8080` and the combined server at `127.0.0.1:8081`. Configure your reverse proxy to route traffic as follows:
+**4. Update your reverse proxy routing.** The new setup exposes the dashboard at `127.0.0.1:8080` and the combined server at `127.0.0.1:8081`. Configure your reverse proxy to route traffic as follows:
 
 | Path pattern | Backend | Protocol |
 |---|---|---|
@@ -165,7 +187,7 @@ docker compose up -d
 The gRPC routes require HTTP/2 cleartext (h2c) support in your reverse proxy. Ensure your proxy is configured to forward these paths using h2c, not standard HTTP/1.1.
 </Note>
 
-**4. Verify the services are healthy:**
+**5. Verify the services are healthy:**
 
 ```bash
 # Check containers
@@ -235,7 +257,7 @@ If connections still fail, verify that port `3478/udp` (STUN) is open and that y
 
 ## Rollback procedure
 
-The script creates a complete backup before making any changes. To revert to your previous setup:
+The script backs up your configuration files (not your database or Management data volume) before making any changes. To revert to your previous setup:
 
 ```bash
 # Run the generated rollback script

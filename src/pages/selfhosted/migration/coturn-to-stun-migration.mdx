@@ -39,15 +39,19 @@ If you were using Coturn purely for TURN relay functionality, note that NetBird 
 ### Step 1: Backup Current Configuration
 
 ```bash
-# Create a backup directory
-mkdir -p netbird-backup-$(date +%Y%m%d)
-cd netbird-backup-$(date +%Y%m%d)
-
-# Backup all configuration files
-cp ../docker-compose.yml .
-cp ../management.json .
-cp ../turnserver.conf . 2>/dev/null || echo "No turnserver.conf found"
-cp ../*.env . 2>/dev/null || echo "No .env files found"
+# Run from the installation directory
+(
+  set -e
+  BACKUP_DIR="netbird-backup-$(date +%Y%m%d-%H%M%S)"
+  mkdir -m 700 "$BACKUP_DIR"
+  cp -p docker-compose.yml management.json "$BACKUP_DIR/"
+  for file in turnserver.conf .env *.env; do
+    if [ -f "$file" ]; then
+      cp -p "$file" "$BACKUP_DIR/"
+    fi
+  done
+  echo "Backup saved in $BACKUP_DIR"
+)
 ```
 
 ### Step 2: Update docker-compose.yml
@@ -208,8 +212,9 @@ level=info msg="Starting STUN server on port 3478"
 
 1. **Check STUN Server**:
 
-   Enable debug logging for the STUN server by setting `NB_STUN_LOG_LEVEL=debug` in your `relay.env`, then restart the relay service and observe the logs:
+   Enable debug logging for the STUN server by setting `NB_STUN_LOG_LEVEL=debug` in your `relay.env`, recreate the relay container so Compose loads the updated environment file (`docker compose restart relay` retains the previous environment), and observe the logs:
    ```bash
+   docker compose up -d relay
    docker logs --tail 100 -f netbird-relay
    ```
 
@@ -298,18 +303,20 @@ curl -sSL https://github.com/netbirdio/netbird/raw/main/infrastructure_files/get
 If you need to rollback to Coturn:
 
 ```bash
-# Stop services
-docker compose down
-
-# Restore backup
-cd netbird-backup-YYYYMMDD
-cp docker-compose.yml ../
-cp management.json ../
-cp turnserver.conf ../
-
-# Restart with old configuration
-cd ..
-docker compose up -d
+# Replace the timestamp with the one printed in Step 1
+(
+  set -e
+  BACKUP_DIR="netbird-backup-YYYYMMDD-HHMMSS"
+  test -f "$BACKUP_DIR/docker-compose.yml"
+  test -f "$BACKUP_DIR/management.json"
+  docker compose down
+  for file in "$BACKUP_DIR"/* "$BACKUP_DIR"/.env; do
+    if [ -f "$file" ]; then
+      cp -p "$file" .
+    fi
+  done
+  docker compose up -d
+)
 ```
 
 ## Additional Resources
