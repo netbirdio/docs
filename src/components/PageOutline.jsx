@@ -9,6 +9,7 @@ import {
 
 export function PageTools() {
   const { pathname } = useRouter()
+  const isGenerated = pathname.startsWith('/ipa/resources/')
   const file =
     pathname +
     (EDIT_ON_GITHUB_INDEX_ROUTES.has(pathname) ? '/index.mdx' : '.mdx')
@@ -25,7 +26,7 @@ export function PageTools() {
         <DocIcon name={result === 'Copied' ? 'check' : 'link'} size={16} />
         {result || 'Copy link'}
       </button>
-      {MDX_PAGE_ROUTES.has(pathname) && (
+      {!isGenerated && MDX_PAGE_ROUTES.has(pathname) && (
         <>
           <a
             href={`https://github.com/netbirdio/docs/edit/main/src/pages${file}`}
