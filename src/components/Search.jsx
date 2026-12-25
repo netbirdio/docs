@@ -1,275 +1,347 @@
-import { forwardRef, Fragment, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { createAutocomplete } from '@algolia/autocomplete-core'
-import { getAlgoliaResults } from '@algolia/autocomplete-preset-algolia'
-import { Dialog, Transition } from '@headlessui/react'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogPanel,
+  DialogTitle,
+} from '@headlessui/react'
 import algoliasearch from 'algoliasearch/lite'
 import clsx from 'clsx'
+import escapeRegExp from 'lodash/escapeRegExp'
 
-const searchClient = algoliasearch(
-  process.env.NEXT_PUBLIC_DOCSEARCH_APP_ID,
-  process.env.NEXT_PUBLIC_DOCSEARCH_API_KEY
+import { docsNavigation } from '@/components/NavigationDocs'
+import { apiNavigation } from '@/components/NavigationAPI'
+
+const appId = process.env.NEXT_PUBLIC_DOCSEARCH_APP_ID
+const apiKey = process.env.NEXT_PUBLIC_DOCSEARCH_API_KEY
+const indexName = process.env.NEXT_PUBLIC_DOCSEARCH_INDEX_NAME
+const searchIndex = [appId, apiKey, indexName].every(
+  (value) => value && !value.startsWith('APP_NEXT_PUBLIC_')
 )
+  ? algoliasearch(appId, apiKey).initIndex(indexName)
+  : null
 
-function useAutocomplete() {
-  let id = useId()
-  let router = useRouter()
-  let [autocompleteState, setAutocompleteState] = useState({})
+// Disambiguate short sidebar labels when they appear together in results.
+const quickLinks = new Map([
+  ['/get-started', 'Getting started with Netbird'],
+  ['/get-started/install', 'Install Netbird'],
+  ['/manage/access-control', 'Access control and policies'],
+  ['/selfhosted/selfhosted-quickstart', 'Self-hosting quickstart'],
+  ['/api', 'REST API'],
+])
 
-  let [autocomplete] = useState(() =>
-    createAutocomplete({
-      id,
-      placeholder: 'Search...',
-      defaultActiveItemId: 0,
-      onStateChange({ state }) {
-        setAutocompleteState(state)
-      },
-      shouldPanelOpen({ state }) {
-        return state.query !== ''
-      },
-      navigator: {
-        navigate({ itemUrl }) {
-          autocomplete.setIsOpen(true)
-          router.push(itemUrl)
-        },
-      },
-      getSources() {
-        return [
-          {
-            sourceId: 'documentation',
-            getItemInputValue({ item }) {
-              return item.query
-            },
-            getItemUrl({ item }) {
-              let url = new URL(item.url)
-              return `${url.pathname}${url.hash}`
-            },
-            onSelect({ itemUrl }) {
-              router.push(itemUrl)
-            },
-            getItems({ query }) {
-              return getAlgoliaResults({
-                searchClient,
-                queries: [
-                  {
-                    query,
-                    indexName: process.env.NEXT_PUBLIC_DOCSEARCH_INDEX_NAME,
-                    params: {
-                      hitsPerPage: 5,
-                      highlightPreTag:
-                        '<mark class="underline bg-transparent text-orange-500">',
-                      highlightPostTag: '</mark>',
-                    },
-                  },
-                ],
-              })
-            },
-          },
-        ]
-      },
-    })
-  )
-
-  return { autocomplete, autocompleteState }
-}
-
-function resolveResult(result) {
-  let allLevels = Object.keys(result.hierarchy)
-  let hierarchy = Object.entries(result._highlightResult.hierarchy).filter(
-    ([, { value }]) => Boolean(value)
-  )
-  let levels = hierarchy.map(([level]) => level)
-
-  let level =
-    result.type === 'content'
-      ? levels.pop()
-      : levels
-          .filter(
-            (level) =>
-              allLevels.indexOf(level) <= allLevels.indexOf(result.type)
-          )
-          .pop()
-
-  return {
-    titleHtml: result._highlightResult.hierarchy[level].value,
-    hierarchyHtml: hierarchy
-      .slice(0, levels.indexOf(level))
-      .map(([, { value }]) => value),
+function getPages() {
+  const pages = new Map()
+  function addPages(links, parents) {
+    for (const { title, href, links: children } of links) {
+      if (href?.startsWith('/') && !pages.has(href)) {
+        const overview = title === 'Overview' && parents.length > 1
+        pages.set(href, {
+          href,
+          title: quickLinks.get(href) || (overview ? parents.at(-1) : title),
+          label: title,
+          path: (overview ? parents.slice(0, -1) : parents).join(' › '),
+        })
+      }
+      if (children) addPages(children, [...parents, title])
+    }
   }
+  addPages([{ title: 'Introduction', href: '/' }], ['Docs'])
+  addPages(docsNavigation, [])
+  addPages([{ title: 'REST API', href: '/api' }, ...apiNavigation], ['API'])
+  return pages
 }
 
-function SearchIcon(props) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M12.01 12a4.25 4.25 0 1 0-6.02-6 4.25 4.25 0 0 0 6.02 6Zm0 0 3.24 3.25"
-      />
-    </svg>
-  )
-}
-
-function NoResultsIcon(props) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M12.01 12a4.237 4.237 0 0 0 1.24-3c0-.62-.132-1.207-.37-1.738M12.01 12A4.237 4.237 0 0 1 9 13.25c-.635 0-1.237-.14-1.777-.388M12.01 12l3.24 3.25m-3.715-9.661a4.25 4.25 0 0 0-5.975 5.908M4.5 15.5l11-11"
-      />
-    </svg>
-  )
-}
-
-function LoadingIcon(props) {
-  let id = useId()
-
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <circle cx="10" cy="10" r="5.5" strokeLinejoin="round" />
-      <path
-        stroke={`url(#${id})`}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M15.5 10a5.5 5.5 0 1 0-5.5 5.5"
-      />
-      <defs>
-        <linearGradient
-          id={id}
-          x1="13"
-          x2="9.5"
-          y1="9"
-          y2="15"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="currentColor" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-    </svg>
-  )
-}
-
-function SearchResult({ result, resultIndex, autocomplete, collection }) {
-  let id = useId()
-  let { titleHtml, hierarchyHtml } = resolveResult(result)
-
-  return (
-    <li
-      className={clsx(
-        'group block cursor-default px-4 py-3 aria-selected:bg-zinc-50 dark:aria-selected:bg-zinc-800/50',
-        resultIndex > 0 && 'border-t border-zinc-100 dark:border-zinc-800'
-      )}
-      aria-labelledby={`${id}-hierarchy ${id}-title`}
-      {...autocomplete.getItemProps({
-        item: result,
-        source: collection.source,
-      })}
-    >
-      <div
-        id={`${id}-title`}
-        aria-hidden="true"
-        className="text-sm font-medium text-zinc-900 group-aria-selected:text-orange-500 dark:text-white"
-        dangerouslySetInnerHTML={{ __html: titleHtml }}
-      />
-      {hierarchyHtml.length > 0 && (
-        <div
-          id={`${id}-hierarchy`}
-          aria-hidden="true"
-          className="mt-1 truncate whitespace-nowrap text-2xs text-zinc-500"
-        >
-          {hierarchyHtml.map((item, itemIndex, items) => (
-            <Fragment key={itemIndex}>
-              <span dangerouslySetInnerHTML={{ __html: item }} />
-              <span
-                className={
-                  itemIndex === items.length - 1
-                    ? 'sr-only'
-                    : 'mx-2 text-zinc-300 dark:text-zinc-700'
-                }
-              >
-                /
-              </span>
-            </Fragment>
-          ))}
-        </div>
-      )}
-    </li>
-  )
-}
-
-function SearchResults({ autocomplete, query, collection }) {
-  if (collection.items.length === 0) {
+function searchPages(pages, query) {
+  const terms = query
+    .toLowerCase()
+    .split(/[\s/-]+/)
+    .filter(Boolean)
+  function score({ title, label, href }) {
+    const name = `${title} ${label}`.toLowerCase()
     return (
-      <div className="p-6 text-center">
-        <NoResultsIcon className="mx-auto h-5 w-5 stroke-zinc-900 dark:stroke-zinc-600" />
-        <p className="mt-2 text-xs text-zinc-700 dark:text-zinc-400">
-          Nothing found for{' '}
-          <strong className="break-words font-semibold text-zinc-900 dark:text-white">
-            &lsquo;{query}&rsquo;
-          </strong>
-          . Please try again.
-        </p>
-      </div>
+      terms.filter((term) => name.includes(term)).length * 2 +
+      Number(quickLinks.has(href))
     )
   }
 
+  return [...pages.values()]
+    .filter(({ title, label, path, href }) => {
+      const page = `${title} ${label} ${path} ${href}`.toLowerCase()
+      return terms.every((term) => page.includes(term))
+    })
+    .sort((a, b) => score(b) - score(a) || a.href.length - b.href.length)
+    .slice(0, 8)
+}
+
+function fromAlgolia({ hierarchy, type, url, objectID }) {
+  const levels = Object.entries(hierarchy)
+    .filter(([key, value]) => value && (type === 'content' || key <= type))
+    .map(([, value]) => value)
+  const { pathname, hash } = new URL(url, window.location.origin)
+  return {
+    objectID,
+    title: levels.pop() || pathname,
+    path: levels.join(' › '),
+    href: pathname + hash,
+  }
+}
+
+function useAutocomplete() {
+  const id = useId()
+  const router = useRouter()
+  const [state, setState] = useState({})
+  const [autocomplete] = useState(() => {
+    const pages = getPages()
+    return createAutocomplete({
+      id,
+      placeholder: 'Search docs and API…',
+      defaultActiveItemId: 0,
+      openOnFocus: true,
+      shouldPanelOpen: () => true,
+      onStateChange: ({ state }) => setState(state),
+      navigator: {
+        navigate: ({ itemUrl }) => router.push(itemUrl),
+      },
+      getSources: () => [
+        {
+          sourceId: 'documentation',
+          getItemUrl: ({ item }) => item.href,
+          async getItems({ query }) {
+            query = query.trim()
+            if (!query)
+              return Array.from(quickLinks.keys(), (href) =>
+                pages.get(href)
+              ).filter(Boolean)
+            if (searchIndex) {
+              try {
+                const { hits } = await searchIndex.search(query, {
+                  hitsPerPage: 8,
+                })
+                return hits.map(fromAlgolia)
+              } catch {
+                // Keep page navigation available when hosted search is offline.
+              }
+            }
+            return searchPages(pages, query)
+          },
+        },
+      ],
+    })
+  })
+  return { autocomplete, state }
+}
+
+function SearchIcon() {
   return (
-    <ul role="list" {...autocomplete.getListProps()}>
-      {collection.items.map((result, resultIndex) => (
-        <SearchResult
-          key={result.objectID}
-          result={result}
-          resultIndex={resultIndex}
-          autocomplete={autocomplete}
-          collection={collection}
-        />
-      ))}
-    </ul>
+    <svg
+      viewBox="0 0 20 20"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
+      <circle cx="8.5" cy="8.5" r="5.75" />
+      <path d="m13 13 4.5 4.5" />
+    </svg>
   )
 }
 
-const SearchInput = forwardRef(function SearchInput(
-  { autocomplete, autocompleteState, onClose },
-  inputRef
-) {
-  let inputProps = autocomplete.getInputProps({})
+function Highlight({ text, query }) {
+  if (!query) return text
+  const pattern = query.split(/\s+/).map(escapeRegExp).join('|')
+  return text
+    .split(new RegExp(`(${pattern})`, 'gi'))
+    .map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
+}
+
+function SearchDialog({ onClose }) {
+  const { autocomplete, state } = useAutocomplete()
+  const inputRef = useRef(null)
+  const router = useRouter()
+  const query = state.query?.trim()
+  const collection = state.collections?.[0]
+  const inputProps = autocomplete.getInputProps({})
+  const listProps = autocomplete.getListProps({ source: collection?.source })
+
+  useEffect(() => {
+    router.events.on('routeChangeStart', onClose)
+    router.events.on('hashChangeStart', onClose)
+    return () => {
+      router.events.off('routeChangeStart', onClose)
+      router.events.off('hashChangeStart', onClose)
+    }
+  }, [onClose, router.events])
 
   return (
-    <div className="group relative flex h-12">
-      <SearchIcon className="pointer-events-none absolute left-3 top-0 h-full w-5 stroke-zinc-500" />
-      <input
-        ref={inputRef}
-        className={clsx(
-          'flex-auto appearance-none bg-transparent pl-10 text-zinc-900 outline-none placeholder:text-zinc-500 focus:w-full focus:flex-none dark:text-white sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden',
-          autocompleteState.status === 'stalled' ? 'pr-11' : 'pr-4'
-        )}
-        {...inputProps}
-        onKeyDown={(event) => {
-          if (
-            event.key === 'Escape' &&
-            !autocompleteState.isOpen &&
-            autocompleteState.query === ''
-          ) {
-            // In Safari, closing the dialog with the escape key can sometimes cause the scroll position to jump to the
-            // bottom of the page. This is a workaround for that until we can figure out a proper fix in Headless UI.
-            document.activeElement?.blur()
-
-            onClose()
-          } else {
-            inputProps.onKeyDown(event)
-          }
-        }}
-      />
-      {autocompleteState.status === 'stalled' && (
-        <div className="absolute inset-y-0 right-3 flex items-center">
-          <LoadingIcon className="h-5 w-5 animate-spin stroke-zinc-200 text-zinc-900 dark:stroke-zinc-800 dark:text-orange-400" />
+    <Dialog
+      open
+      onClose={onClose}
+      className="docs-search-dialog"
+      initialFocus={inputRef}
+    >
+      <DialogBackdrop className="docs-search-backdrop" />
+      <DialogPanel className="docs-search-panel">
+        <DialogTitle className="sr-only">Search documentation</DialogTitle>
+        <div className="docs-search-field">
+          <SearchIcon />
+          <label className="sr-only" {...autocomplete.getLabelProps({})}>
+            Search docs and API
+          </label>
+          <input
+            ref={inputRef}
+            {...inputProps}
+            role="combobox"
+            aria-controls={listProps.id}
+            aria-activedescendant={
+              collection?.items.length
+                ? inputProps['aria-activedescendant']
+                : undefined
+            }
+            aria-expanded={!!collection?.items.length}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                onClose()
+              } else if (event.key !== 'Tab') {
+                inputProps.onKeyDown(event)
+              }
+            }}
+          />
+          <button aria-label="Close search" type="button" onClick={onClose}>
+            <kbd>Esc</kbd>
+          </button>
         </div>
-      )}
-    </div>
+        <div
+          className="docs-search-results"
+          {...autocomplete.getPanelProps({})}
+        >
+          <div className="docs-search-label" role="status">
+            {state.status === 'stalled'
+              ? 'Searching…'
+              : query
+              ? 'Search results'
+              : 'Quick links'}
+          </div>
+          <ul key={query} {...listProps}>
+            {collection?.items.map((item) => (
+              <li
+                key={item.objectID || item.href}
+                {...autocomplete.getItemProps({
+                  item,
+                  source: collection.source,
+                })}
+              >
+                <Link href={item.href} prefetch={false} tabIndex={-1}>
+                  <span>
+                    <span className="docs-search-title">
+                      <Highlight text={item.title} query={query} />
+                    </span>
+                    <span className="docs-search-path">{item.path}</span>
+                  </span>
+                  <svg
+                    viewBox="0 0 20 20"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M17 4v8H3m5-5-5 5 5 5" />
+                  </svg>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {collection?.items.length === 0 && state.status === 'idle' && (
+            <p role="status">
+              No results for “{query}”. Try a different keyword.
+            </p>
+          )}
+        </div>
+        <div className="docs-search-help">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> Navigate
+          </span>
+          <span>
+            <kbd>↵</kbd> Open
+          </span>
+          {searchIndex && (
+            <span>
+              Search by <AlgoliaLogo />
+            </span>
+          )}
+        </div>
+      </DialogPanel>
+    </Dialog>
   )
-})
+}
+
+// The shortcut depends on the client platform, which is unknown during SSR.
+const subscribeToPlatform = () => () => {}
+const getShortcut = () =>
+  /Mac|iPhone|iPod|iPad/i.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
+
+export function Search({ className, mobile = false }) {
+  const [open, setOpen] = useState(false)
+  const shortcut = useSyncExternalStore(
+    subscribeToPlatform,
+    getShortcut,
+    () => 'Ctrl K'
+  )
+  const buttonRef = useRef(null)
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (
+        event.key.toLowerCase() === 'k' &&
+        (event.metaKey || event.ctrlKey) &&
+        buttonRef.current?.offsetWidth
+      ) {
+        event.preventDefault()
+        setOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  return (
+    <>
+      <button
+        type="button"
+        className={clsx(
+          mobile ? 'docs-search-mobile' : 'docs-search-trigger',
+          className
+        )}
+        ref={buttonRef}
+        aria-label="Search docs"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+k Meta+k"
+        onClick={() => setOpen(true)}
+      >
+        <SearchIcon />
+        {!mobile && (
+          <>
+            Search docs…<kbd>{shortcut}</kbd>
+          </>
+        )}
+      </button>
+      {open && <SearchDialog onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+export function MobileSearch(props) {
+  return <Search mobile {...props} />
+}
 
 function AlgoliaLogo(props) {
   return (
@@ -287,230 +359,5 @@ function AlgoliaLogo(props) {
       />
       <path d="M8.725.001C4.356.001.795 3.523.732 7.877c-.064 4.422 3.524 8.085 7.946 8.111a7.94 7.94 0 0 0 3.849-.96.187.187 0 0 0 .034-.305l-.748-.663a.528.528 0 0 0-.555-.094 6.461 6.461 0 0 1-2.614.513c-3.574-.043-6.46-3.016-6.404-6.59a6.493 6.493 0 0 1 6.485-6.38h6.485v11.527l-3.68-3.269a.271.271 0 0 0-.397.042 3.014 3.014 0 0 1-5.416-1.583 3.02 3.02 0 0 1 3.008-3.248 3.02 3.02 0 0 1 3.005 2.75.537.537 0 0 0 .176.356l.958.85a.187.187 0 0 0 .308-.106c.07-.37.094-.755.067-1.15a4.536 4.536 0 0 0-4.23-4.2A4.53 4.53 0 0 0 4.203 7.87c-.067 2.467 1.954 4.593 4.421 4.648a4.498 4.498 0 0 0 2.756-.863l4.808 4.262a.32.32 0 0 0 .531-.239V.304a.304.304 0 0 0-.303-.303h-7.69Z" />
     </svg>
-  )
-}
-
-function SearchButton(props) {
-  let [modifierKey, setModifierKey] = useState()
-
-  useEffect(() => {
-    setModifierKey(
-      /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform) ? '⌘' : 'Ctrl '
-    )
-  }, [])
-
-  return (
-    <>
-      <button
-        type="button"
-        className="hidden h-8 w-full items-center gap-2 rounded-full bg-white pl-2 pr-3 text-sm text-zinc-500 ring-1 ring-zinc-900/10 transition hover:ring-zinc-900/20 dark:bg-white/5 dark:text-zinc-400 dark:ring-inset dark:ring-white/10 dark:hover:ring-white/20 lg:flex focus:[&:not(:focus-visible)]:outline-none"
-        {...props}
-      >
-        <SearchIcon className="h-5 w-5 stroke-current" />
-        Search...
-        <kbd className="ml-auto text-2xs text-zinc-400 dark:text-zinc-500">
-          <kbd className="font-sans">{modifierKey}</kbd>
-          <kbd className="font-sans">K</kbd>
-        </kbd>
-      </button>
-      <button
-        type="button"
-        className="flex h-6 w-6 items-center justify-center rounded-md transition hover:bg-zinc-900/5 dark:hover:bg-white/5 lg:hidden focus:[&:not(:focus-visible)]:outline-none"
-        aria-label="Search..."
-        {...props}
-      >
-        <SearchIcon className="h-5 w-5 stroke-zinc-900 dark:stroke-white" />
-      </button>
-    </>
-  )
-}
-
-function SearchDialog({ open, setOpen, className }) {
-  let router = useRouter()
-  let formRef = useRef()
-  let panelRef = useRef()
-  let inputRef = useRef()
-  let { autocomplete, autocompleteState } = useAutocomplete()
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-
-    function onRouteChange() {
-      setOpen(false)
-    }
-
-    router.events.on('routeChangeStart', onRouteChange)
-    router.events.on('hashChangeStart', onRouteChange)
-
-    return () => {
-      router.events.off('routeChangeStart', onRouteChange)
-      router.events.off('hashChangeStart', onRouteChange)
-    }
-  }, [open, setOpen, router])
-
-  useEffect(() => {
-    if (open) {
-      return
-    }
-
-    function onKeyDown(event) {
-      if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
-        setOpen(true)
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, setOpen])
-
-  return (
-    <Transition.Root
-      show={open}
-      as={Fragment}
-      afterLeave={() => autocomplete.setQuery('')}
-    >
-      <Dialog
-        onClose={setOpen}
-        className={clsx('fixed inset-0 z-50', className)}
-        initialFocus={inputRef}
-      >
-        <Transition.Child
-          as={Fragment}
-          enter="ease-out duration-300"
-          enterFrom="opacity-0"
-          enterTo="opacity-100"
-          leave="ease-in duration-200"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-        >
-          <div className="fixed inset-0 bg-zinc-400/25 backdrop-blur-sm dark:bg-black/40" />
-        </Transition.Child>
-
-        <div className="fixed inset-0 overflow-y-auto px-4 py-4 sm:px-6 sm:py-20 md:py-32 lg:px-8 lg:py-[15vh]">
-          <Transition.Child
-            as={Fragment}
-            enter="ease-out duration-300"
-            enterFrom="opacity-0 scale-95"
-            enterTo="opacity-100 scale-100"
-            leave="ease-in duration-200"
-            leaveFrom="opacity-100 scale-100"
-            leaveTo="opacity-0 scale-95"
-          >
-            <Dialog.Panel className="mx-auto overflow-hidden rounded-lg bg-zinc-50 shadow-xl ring-1 ring-zinc-900/7.5 dark:bg-zinc-900 dark:ring-zinc-800 sm:max-w-xl">
-              <div {...autocomplete.getRootProps({})}>
-                <form
-                  ref={formRef}
-                  {...autocomplete.getFormProps({
-                    inputElement: inputRef.current,
-                  })}
-                >
-                  <SearchInput
-                    ref={inputRef}
-                    autocomplete={autocomplete}
-                    autocompleteState={autocompleteState}
-                    onClose={() => setOpen(false)}
-                  />
-                  <div
-                    ref={panelRef}
-                    className="border-t border-zinc-200 bg-white empty:hidden dark:border-zinc-100/5 dark:bg-white/2.5"
-                    {...autocomplete.getPanelProps({})}
-                  >
-                    {autocompleteState.isOpen && (
-                      <>
-                        <SearchResults
-                          autocomplete={autocomplete}
-                          query={autocompleteState.query}
-                          collection={autocompleteState.collections[0]}
-                        />
-                        <p className="flex items-center justify-end gap-2 border-t border-zinc-100 px-4 py-2 text-xs text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
-                          Search by{' '}
-                          <AlgoliaLogo className="h-4 fill-[#003DFF] dark:fill-zinc-400" />
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </form>
-              </div>
-            </Dialog.Panel>
-          </Transition.Child>
-        </div>
-      </Dialog>
-    </Transition.Root>
-  )
-}
-
-function useSearchProps() {
-  let buttonRef = useRef()
-  let [open, setOpen] = useState(false)
-
-  return {
-    buttonProps: {
-      ref: buttonRef,
-      onClick() {
-        setOpen(true)
-      },
-    },
-    dialogProps: {
-      open,
-      setOpen(open) {
-        let { width, height } = buttonRef.current.getBoundingClientRect()
-        if (!open || (width !== 0 && height !== 0)) {
-          setOpen(open)
-        }
-      },
-    },
-  }
-}
-
-export function Search() {
-  let [modifierKey, setModifierKey] = useState()
-  let { buttonProps, dialogProps } = useSearchProps()
-
-  useEffect(() => {
-    setModifierKey(
-      /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform) ? '⌘' : 'Ctrl '
-    )
-  }, [])
-
-  return (
-    <div className="hidden lg:block lg:max-w-md lg:flex-auto">
-      <button
-        type="button"
-        className="hidden h-8 w-full items-center gap-2 rounded-full bg-white pl-2 pr-3 text-sm text-zinc-500 ring-1 ring-zinc-900/10 transition hover:ring-zinc-900/20 dark:bg-white/5 dark:text-zinc-400 dark:ring-inset dark:ring-white/10 dark:hover:ring-white/20 lg:flex focus:[&:not(:focus-visible)]:outline-none"
-        {...buttonProps}
-      >
-        <SearchIcon className="h-5 w-5 stroke-current" />
-        Search...
-        <kbd className="ml-auto text-2xs text-zinc-400 dark:text-zinc-500">
-          <kbd className="font-sans">{modifierKey}</kbd>
-          <kbd className="font-sans">K</kbd>
-        </kbd>
-      </button>
-      <SearchDialog className="hidden lg:block" {...dialogProps} />
-    </div>
-  )
-}
-
-export function MobileSearch() {
-  let { buttonProps, dialogProps } = useSearchProps()
-
-  return (
-    <div className="contents lg:hidden">
-      <button
-        type="button"
-        className="flex h-6 w-6 items-center justify-center rounded-md transition hover:bg-zinc-900/5 dark:hover:bg-white/5 lg:hidden focus:[&:not(:focus-visible)]:outline-none"
-        aria-label="Search..."
-        {...buttonProps}
-      >
-        <SearchIcon className="h-5 w-5 stroke-zinc-900 dark:stroke-white" />
-      </button>
-      <SearchDialog className="lg:hidden" {...dialogProps} />
-    </div>
   )
 }

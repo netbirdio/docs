@@ -1,5 +1,6 @@
 # Running a Highly Available Self-Hosted Deployment
 
+import { HighAvailability } from '@/components/diagrams/Services'
 import {Note, Warning} from "@/components/mdx";
 
 A single NetBird server works well for many deployments, but production environments may need to remain available when an individual host or service instance fails. A highly available deployment removes those single points of failure by spreading services across separate failure domains and routing traffic to healthy instances.
@@ -59,7 +60,7 @@ A highly available deployment has three service pools. They have different conne
 
 If you use traffic events, two more services run alongside the Management pool: a flow receiver and a flow enricher. See [Deploy the flow receiver and enricher](#deploy-the-flow-receiver-and-enricher).
 
-The pools depend on the following shared infrastructure:
+Every Management replica connects to PostgreSQL, Redis, and NATS. Every Signal replica connects to the same NATS cluster.
 
 - **NATS cluster:** Routes cross-instance Signal messages, distributes dynamic configuration (log level and rate limits), and carries the traffic-flow event stream. Quorum is mandatory. Loss of quorum stalls cross-instance signaling.
 - **PostgreSQL HA endpoint:** Stores durable Management data, including accounts, peers, policies, OAuth state, and integrations. It is operator-managed. NetBird treats it as an opaque connection string and expects failover to happen transparently behind the DSN.
@@ -67,49 +68,7 @@ The pools depend on the following shared infrastructure:
 
 The Management and Signal pools each use one stable URL backed by load-balanced instances, so adding or removing one of their instances is transparent to peers. The Relay pool is reached by each instance's own address instead.
 
-```mermaid
-flowchart TB
-    Peers[NetBird Peers]
-
-    LBM[Load Balancer<br/>netbird.example.com]
-    LBS[Load Balancer<br/>signal.example.com]
-
-    subgraph Mgmt[Management pool: Enterprise]
-        M1[Management 1]
-        M2[Management 2]
-    end
-
-    subgraph Sig[Signal pool: Enterprise]
-        S1[Signal 1]
-        S2[Signal 2]
-    end
-
-    subgraph Rel[Relay pool]
-        R1[Relay us-1<br/>us-1.relay.example.com]
-        R2[Relay eu-1<br/>eu-1.relay.example.com]
-    end
-
-    subgraph NATSC[NATS cluster: 3 nodes with JetStream]
-        N1[nats-1]
-        N2[nats-2]
-        N3[nats-3]
-    end
-
-    PG[(PostgreSQL HA<br/>operator-managed)]
-    RD[(Redis HA endpoint<br/>operator-managed)]
-
-    Peers --> LBM
-    Peers --> LBS
-    Peers -.->|relay traffic, direct to each instance| R1 & R2
-
-    LBM --> M1 & M2
-    LBS --> S1 & S2
-
-    M1 & M2 --> PG
-    M1 & M2 --> RD
-    M1 & M2 --> NATSC
-    S1 & S2 --> NATSC
-```
+<HighAvailability />
 
 The two load balancers can be independent load balancers, frontends on one shared load balancer, or managed load-balancer resources. Choose the model that fits your infrastructure. Management and Signal must each be reached through one stable URL with at least two backend instances and a load balancer that can fail over within seconds.
 

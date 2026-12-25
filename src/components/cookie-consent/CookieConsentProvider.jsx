@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
 import { useRouter } from 'next/router'
+import { useLocalStorage } from '@/hooks/useLocalStorage'
 
 const STORAGE_KEY = 'cookie-consent'
 const CONSENT_EXPIRY_DAYS = 180
@@ -26,32 +27,19 @@ const CookieConsentContext = createContext({
   openCookieSettings: () => {},
 })
 
-function getStoredConsent() {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const { value, expires } = JSON.parse(raw)
-    if (Date.now() > expires) {
-      localStorage.removeItem(STORAGE_KEY)
-      return null
-    }
-    return value
-  } catch {
+function parseConsent(raw) {
+  const saved = JSON.parse(raw)
+  if (
+    !['accepted', 'declined'].includes(saved?.value) ||
+    !(saved.expires > Date.now())
+  ) {
     return null
   }
+  return saved
 }
 
-function storeConsent(value, days) {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        value,
-        expires: Date.now() + days * 24 * 60 * 60 * 1000,
-      })
-    )
-  } catch {}
+function choice(value) {
+  return { value, expires: Date.now() + CONSENT_EXPIRY_DAYS * 86400000 }
 }
 
 function removeTrackingCookies() {
@@ -79,36 +67,28 @@ function removeTrackingCookies() {
 
 export function CookieConsentProvider({ children }) {
   const router = useRouter()
-  // Resolve browser storage after hydration so the server and the first client
-  // render agree. Analytics remains disabled while the choice is loading.
-  const [consent, setConsent] = useState(null)
-  const [showConsent, setShowConsent] = useState(false)
-
-  useEffect(() => {
-    const stored = getStoredConsent()
-    setConsent(stored)
-    setShowConsent(stored === null)
-  }, [])
-
-  useEffect(() => {
-    // Hide banner on privacy-related pages
-    if (router.pathname.startsWith('/privacy') || router.pathname.startsWith('/terms')) {
-      setShowConsent(false)
-    }
-  }, [router.pathname])
+  const [saved, setConsent, hydrated] = useLocalStorage(
+    STORAGE_KEY,
+    null,
+    parseConsent
+  )
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const isLegalPage =
+    router.pathname.startsWith('/privacy') ||
+    router.pathname.startsWith('/terms')
+  const showConsent = settingsOpen || (hydrated && !saved && !isLegalPage)
+  const consent = saved?.value
 
   const acceptCookies = useCallback(() => {
-    storeConsent('accepted', CONSENT_EXPIRY_DAYS)
-    setConsent('accepted')
-    setShowConsent(false)
-  }, [])
+    setConsent(choice('accepted'))
+    setSettingsOpen(false)
+  }, [setConsent])
 
   const declineCookies = useCallback(() => {
     const trackersWereActive = consent === 'accepted'
 
-    storeConsent('declined', CONSENT_EXPIRY_DAYS)
-    setConsent('declined')
-    setShowConsent(false)
+    setConsent(choice('declined'))
+    setSettingsOpen(false)
 
     removeTrackingCookies()
 
@@ -121,10 +101,10 @@ export function CookieConsentProvider({ children }) {
       window._paq.push(['deleteCookies'])
       window.location.reload()
     }
-  }, [consent])
+  }, [consent, setConsent])
 
   const openCookieSettings = useCallback(() => {
-    setShowConsent(true)
+    setSettingsOpen(true)
   }, [])
 
   return (

@@ -1,17 +1,24 @@
-import {useRouter} from "next/router";
+import Image from 'next/image'
 
-export function Logo(props) {
-    let router = useRouter()
+export function Logo() {
   return (
-      <div>
-          {!router.route.startsWith('/ipa') && <img src='/docs-static/img/logo/logo-docs.png' alt="some file"  height='200'
-               width='180' className="dark:hidden"/>}
-          {!router.route.startsWith('/ipa') &&  <img src='/docs-static/img/logo/logo-docs-dark.png' alt="some file"  height='200'
-               width='180' className="hidden dark:block"/>}
-          {router.route.startsWith('/ipa') && <img src='/docs-static/img/logo/logo-api.png' alt="some file"  height='200'
-               width='180' className="dark:hidden"/>}
-          {router.route.startsWith('/ipa') && <img src='/docs-static/img/logo/logo-api-dark.png' alt="some file"  height='200'
-               width='180' className="hidden dark:block"/>}
-      </div>
+    <span className="site-logo">
+      <Image
+        width={128}
+        height={32}
+        src="/docs-static/brand/netbird-logo-on-dark.svg"
+        alt="Netbird"
+        className="hidden dark:block"
+        priority
+      />
+      <Image
+        width={128}
+        height={32}
+        src="/docs-static/brand/netbird-logo-on-light.svg"
+        alt="Netbird"
+        className="dark:hidden"
+        priority
+      />
+    </span>
   )
 }

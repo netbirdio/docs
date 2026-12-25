@@ -1,404 +1,146 @@
-module.exports = ({ theme }) => ({
+// The layout owns the reading column. Keep every MDX block aligned to it,
+// including the two-column API examples and embedded media.
+module.exports = {
   DEFAULT: {
     css: {
-      '--tw-prose-body': theme('colors.zinc.700'),
-      '--tw-prose-headings': theme('colors.zinc.900'),
-      '--tw-prose-links': theme('colors.orange.500'),
-      '--tw-prose-links-hover': theme('colors.orange.600'),
-      '--tw-prose-links-underline': theme('colors.orange.500 / 0.3'),
-      '--tw-prose-bold': theme('colors.zinc.900'),
-      '--tw-prose-counters': theme('colors.zinc.500'),
-      '--tw-prose-bullets': theme('colors.zinc.300'),
-      '--tw-prose-hr': theme('colors.zinc.900 / 0.05'),
-      '--tw-prose-quotes': theme('colors.zinc.900'),
-      '--tw-prose-quote-borders': theme('colors.zinc.200'),
-      '--tw-prose-captions': theme('colors.zinc.500'),
-      '--tw-prose-code': theme('colors.zinc.900'),
-      '--tw-prose-code-bg': theme('colors.zinc.100'),
-      '--tw-prose-code-ring': theme('colors.zinc.300'),
-      '--tw-prose-th-borders': theme('colors.zinc.300'),
-      '--tw-prose-td-borders': theme('colors.zinc.200'),
-      '--tw-prose-th-bg': theme('colors.zinc.100'),
-      '--tw-prose-td-bg': theme('colors.zinc.50 / 0.5'),
-
-      '--tw-prose-invert-body': theme('colors.zinc.400'),
-      '--tw-prose-invert-headings': theme('colors.white'),
-      '--tw-prose-invert-links': theme('colors.orange.400'),
-      '--tw-prose-invert-links-hover': theme('colors.orange.500'),
-      '--tw-prose-invert-links-underline': theme('colors.orange.500 / 0.3'),
-      '--tw-prose-invert-bold': theme('colors.white'),
-      '--tw-prose-invert-counters': theme('colors.zinc.400'),
-      '--tw-prose-invert-bullets': theme('colors.zinc.600'),
-      '--tw-prose-invert-hr': theme('colors.white / 0.05'),
-      '--tw-prose-invert-quotes': theme('colors.zinc.100'),
-      '--tw-prose-invert-quote-borders': theme('colors.zinc.700'),
-      '--tw-prose-invert-captions': theme('colors.zinc.400'),
-      '--tw-prose-invert-code': theme('colors.white'),
-      '--tw-prose-invert-code-bg': theme('colors.zinc.700 / 0.15'),
-      '--tw-prose-invert-code-ring': theme('colors.white / 0.1'),
-      '--tw-prose-invert-th-borders': theme('colors.zinc.600'),
-      '--tw-prose-invert-td-borders': theme('colors.zinc.700'),
-      '--tw-prose-invert-th-bg': theme('colors.zinc.800 / 0.5'),
-      '--tw-prose-invert-td-bg': theme('colors.zinc.800 / 0.2'),
-
-      // Base
-      color: 'var(--tw-prose-body)',
-      fontSize: '0.9375rem',
-      lineHeight: theme('lineHeight.7'),
-
-      // Layout
-      '> *': {
-        maxWidth: '100%',
-        marginLeft: 0,
-        marginRight: 'auto',
-        '@screen md': {
-          maxWidth: theme('maxWidth.2xl'),
-          marginLeft: 10,
-        },
-        '@screen lg': {
-          maxWidth: theme('maxWidth.3xl'),
-          marginLeft: 10,
-          marginRight: `calc(50% - min(50%, ${theme('maxWidth.lg')}))`,
-        },
-      },
-
-      // Text
-      p: {
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.6'),
-      },
-      '[class~="lead"]': {
-        fontSize: theme('fontSize.base')[0],
-        ...theme('fontSize.base')[1],
-      },
-
-      // Lists
-      ol: {
-        listStyleType: 'decimal',
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.6'),
-        paddingLeft: '1.625rem',
-      },
-      'ol[type="A"]': {
-        listStyleType: 'upper-alpha',
-      },
-      'ol[type="a"]': {
-        listStyleType: 'lower-alpha',
-      },
-      'ol[type="A" s]': {
-        listStyleType: 'upper-alpha',
-      },
-      'ol[type="a" s]': {
-        listStyleType: 'lower-alpha',
-      },
-      'ol[type="I"]': {
-        listStyleType: 'upper-roman',
-      },
-      'ol[type="i"]': {
-        listStyleType: 'lower-roman',
-      },
-      'ol[type="I" s]': {
-        listStyleType: 'upper-roman',
-      },
-      'ol[type="i" s]': {
-        listStyleType: 'lower-roman',
-      },
-      'ol[type="1"]': {
-        listStyleType: 'decimal',
-      },
-      ul: {
-        listStyleType: 'disc',
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.6'),
-        paddingLeft: '1.625rem',
-      },
-      li: {
-        marginTop: theme('spacing.3'),
-        marginBottom: theme('spacing.3'),
-      },
-      ':is(ol, ul) > li': {
-        paddingLeft: theme('spacing[1.5]'),
-        lineHeight: theme('lineHeight.7'),
-      },
-      'ol > li::marker': {
+      maxWidth: 'none',
+      color: 'color-mix(in srgb, var(--quiet) 68%, var(--ink))',
+      fontFamily: 'var(--sans)',
+      fontSize: '1rem',
+      lineHeight: '1.65',
+      letterSpacing: '-0.01em',
+      overflowWrap: 'anywhere',
+      '> :first-child': { marginTop: '0' },
+      '> :last-child': { marginBottom: '0' },
+      p: { marginBlock: '1.125rem' },
+      'h1, h2, h3, h4, h5, h6': {
+        color: 'var(--ink)',
         fontWeight: '400',
-        color: 'var(--tw-prose-counters)',
+        textWrap: 'balance',
+        scrollMarginTop: 'calc(var(--header-height) + 1.5rem)',
       },
-      'ul > li::marker': {
-        color: 'var(--tw-prose-bullets)',
-      },
-      '> ul > li p': {
-        marginTop: theme('spacing.3'),
-        marginBottom: theme('spacing.3'),
-      },
-      '> ul > li > *:first-child': {
-        marginTop: theme('spacing.5'),
-      },
-      '> ul > li > *:last-child': {
-        marginBottom: theme('spacing.5'),
-      },
-      '> ol > li > *:first-child': {
-        marginTop: theme('spacing.5'),
-      },
-      '> ol > li > *:last-child': {
-        marginBottom: theme('spacing.5'),
-      },
-      'ul ul, ul ol, ol ul, ol ol': {
-        marginTop: theme('spacing.4'),
-        marginBottom: theme('spacing.4'),
-      },
-
-      // Horizontal rules
-      hr: {
-        borderColor: 'var(--tw-prose-hr)',
-        borderTopWidth: 1,
-        marginTop: theme('spacing.16'),
-        marginBottom: theme('spacing.16'),
-        maxWidth: 'none',
-        marginLeft: `calc(-1 * ${theme('spacing.4')})`,
-        marginRight: `calc(-1 * ${theme('spacing.4')})`,
-        '@screen sm': {
-          marginLeft: `calc(-1 * ${theme('spacing.6')})`,
-          marginRight: `calc(-1 * ${theme('spacing.6')})`,
-        },
-        '@screen lg': {
-          marginLeft: `calc(-1 * ${theme('spacing.8')})`,
-          marginRight: `calc(-1 * ${theme('spacing.8')})`,
-        },
-      },
-
-      // Quotes
-      blockquote: {
-        fontStyle: 'italic',
-        color: 'var(--tw-prose-quotes)',
-        borderLeftWidth: '2px',
-        borderLeftColor: 'var(--tw-prose-quote-borders)',
-        paddingLeft: theme('spacing.5'),
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.6'),
-      },
-
-      // Headings
       h1: {
-        color: 'var(--tw-prose-headings)',
-        fontWeight: '700',
-        fontSize: theme('fontSize.2xl')[0],
-        ...theme('fontSize.2xl')[1],
-        marginBottom: theme('spacing.2'),
+        fontSize: 'clamp(2rem, 3.2vw, 2.75rem)',
+        letterSpacing: '-0.04em',
+        lineHeight: '1.1',
+        marginBottom: '1rem',
       },
       h2: {
-        color: 'var(--tw-prose-headings)',
-        fontWeight: '600',
-        fontSize: theme('fontSize.lg')[0],
-        ...theme('fontSize.lg')[1],
-        marginTop: theme('spacing.16'),
-        marginBottom: theme('spacing.2'),
+        fontSize: 'clamp(1.625rem, 2.2vw, 2rem)',
+        lineHeight: '1.2',
+        letterSpacing: '-0.035em',
+        marginTop: '3rem',
+        marginBottom: '1rem',
       },
       h3: {
-        color: 'var(--tw-prose-headings)',
-        fontSize: theme('fontSize.base')[0],
-        ...theme('fontSize.base')[1],
-        fontWeight: '600',
-        marginTop: theme('spacing.10'),
-        marginBottom: theme('spacing.2'),
+        fontSize: 'clamp(1.25rem, 1.65vw, 1.5rem)',
+        lineHeight: '1.3',
+        letterSpacing: '-0.025em',
+        marginTop: '2.25rem',
+        marginBottom: '0.875rem',
       },
-      h4: {
-        color: 'var(--tw-prose-headings)',
-        fontSize: theme('fontSize.base')[0],
-        ...theme('fontSize.base')[1],
-        fontWeight: '600',
-        marginTop: theme('spacing.8'),
-        marginBottom: theme('spacing.3'),
+      'h4, h5, h6': {
+        fontWeight: '500',
+        lineHeight: '1.4',
+        marginTop: '1.75rem',
+        marginBottom: '0.75rem',
       },
-      h5: {
-        color: 'var(--tw-prose-headings)',
-        fontSize: '0.9375rem',
-        ...theme('fontSize.sm')[1],
-        fontWeight: '600',
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.3'),
-      },
-      h6: {
-        color: 'var(--tw-prose-headings)',
-        fontSize: '0.9375rem',
-        ...theme('fontSize.sm')[1],
-        fontWeight: '600',
-        marginTop: theme('spacing.6'),
-        marginBottom: theme('spacing.3'),
-      },
-
-      // Media
-      'img, video, figure': {
-        marginTop: theme('spacing.8'),
-        marginBottom: theme('spacing.8'),
-      },
-      'figure > *': {
+      h4: { fontSize: '1.125rem' },
+      ':is(h1, h2, h3, h4, h5, h6) + :is(p, ol, ul)': {
         marginTop: '0',
-        marginBottom: '0',
-      },
-      figcaption: {
-        color: 'var(--tw-prose-captions)',
-        fontSize: theme('fontSize.xs')[0],
-        ...theme('fontSize.xs')[1],
-        marginTop: theme('spacing.2'),
       },
 
-      // Tables
+      'ol, ul': {
+        marginBlock: '1.25rem',
+        paddingLeft: '1.5rem',
+      },
+      ol: { listStyleType: 'decimal' },
+      'ol[type="A" s]': { listStyleType: 'upper-alpha' },
+      'ol[type="a" s]': { listStyleType: 'lower-alpha' },
+      'ol[type="I" s]': { listStyleType: 'upper-roman' },
+      'ol[type="i" s]': { listStyleType: 'lower-roman' },
+      ul: { listStyleType: 'disc' },
+      li: { marginBlock: '0.5rem', paddingLeft: '0.375rem' },
+      'ol > li::marker': {
+        color: 'var(--ink)',
+        fontFamily: 'var(--mono)',
+        fontSize: '0.875em',
+      },
+      'ul > li::marker': { color: 'var(--quiet)' },
+      'li :is(ul, ol, p)': { marginBlock: '0.625rem' },
+      hr: {
+        borderTop: '1px solid var(--rule-strong)',
+        marginBlock: '2.75rem',
+      },
+      blockquote: {
+        paddingLeft: '1.25rem',
+        marginBlock: '1.5rem',
+        color: 'var(--quiet)',
+        borderLeft: '2px solid var(--rule-strong)',
+      },
+
+      'img, video, figure': {
+        marginBlock: '1.75rem',
+        borderRadius: '6px',
+      },
+      'figure > *': { marginBlock: '0' },
+      figcaption: {
+        color: 'var(--quiet)',
+        fontSize: '0.875rem',
+        marginTop: '0.625rem',
+      },
+
       table: {
         width: '100%',
-        tableLayout: 'auto',
         textAlign: 'left',
-        marginTop: theme('spacing.8'),
-        marginBottom: theme('spacing.8'),
-        lineHeight: theme('lineHeight.6'),
-        borderRadius: theme('borderRadius.lg'),
-        overflow: 'hidden',
-        borderWidth: '1px',
-        borderColor: 'var(--tw-prose-th-borders)',
-        boxShadow: theme('boxShadow.sm'),
+        fontSize: '0.9375rem',
+        lineHeight: '1.5',
+        overflowWrap: 'normal',
+        marginBlock: '1.5rem',
+        border: '1px solid var(--rule-strong)',
       },
-      thead: {
-        backgroundColor: 'var(--tw-prose-th-bg)',
-        borderBottomWidth: '2px',
-        borderBottomColor: 'var(--tw-prose-th-borders)',
+      'thead, tfoot': {
+        backgroundColor: 'var(--raised)',
+        color: 'var(--ink)',
       },
       'thead th': {
-        color: 'var(--tw-prose-headings)',
-        fontWeight: '600',
-        verticalAlign: 'bottom',
-        paddingTop: theme('spacing.4'),
-        paddingRight: theme('spacing.4'),
-        paddingBottom: theme('spacing.4'),
-        paddingLeft: theme('spacing.4'),
-        fontSize: theme('fontSize.sm')[0],
         textTransform: 'uppercase',
-        letterSpacing: theme('letterSpacing.wide'),
+        letterSpacing: '0.04em',
+        font: '500 0.75rem/1.4 var(--mono)',
+        verticalAlign: 'bottom',
       },
-      'thead th:first-child': {
-        paddingLeft: theme('spacing.4'),
-      },
-      'thead th:last-child': {
-        paddingRight: theme('spacing.4'),
-      },
-      'tbody tr': {
-        borderBottomWidth: '1px',
-        borderBottomColor: 'var(--tw-prose-td-borders)',
-        transitionProperty: 'background-color',
-        transitionDuration: theme('transitionDuration.DEFAULT'),
-        transitionTimingFunction: theme('transitionTimingFunction.DEFAULT'),
-        '&:hover': {
-          backgroundColor: 'var(--tw-prose-td-bg)',
-        },
-        '&:nth-child(even)': {
-          backgroundColor: 'var(--tw-prose-td-bg)',
-        },
-      },
-      'tbody tr:last-child': {
-        borderBottomWidth: '0',
-      },
-      'tbody td': {
-        verticalAlign: 'middle',
-      },
-      tfoot: {
-        borderTopWidth: '2px',
-        borderTopColor: 'var(--tw-prose-th-borders)',
-        backgroundColor: 'var(--tw-prose-td-bg)',
-      },
-      'tfoot td': {
-        verticalAlign: 'top',
-      },
-      ':is(tbody, tfoot) td': {
-        paddingTop: theme('spacing.4'),
-        paddingRight: theme('spacing.4'),
-        paddingBottom: theme('spacing.4'),
-        paddingLeft: theme('spacing.4'),
-      },
-      ':is(tbody, tfoot) td:first-child': {
-        paddingLeft: theme('spacing.4'),
-      },
-      ':is(tbody, tfoot) td:last-child': {
-        paddingRight: theme('spacing.4'),
-      },
+      tr: { borderBottom: '1px solid var(--rule-strong)' },
+      'tbody tr:hover': { backgroundColor: 'var(--ground)' },
+      'td, th': { padding: '0.8125rem 1rem' },
+      td: { verticalAlign: 'top' },
 
-      // Inline elements
       a: {
-        color: 'var(--tw-prose-links)',
-        textDecoration: 'underline transparent',
+        color: 'var(--accent)',
+        textDecoration: 'underline',
+        textDecorationColor:
+          'color-mix(in srgb, currentColor 40%, transparent)',
+        textUnderlineOffset: '0.2em',
+        textDecorationThickness: '1px',
+        '&:hover': { textDecorationColor: 'currentColor' },
+      },
+      strong: { color: 'var(--ink)', fontWeight: '500' },
+      ':is(a, thead th) strong': { color: 'inherit' },
+      'code, kbd': {
+        fontFamily: 'var(--mono)',
+        fontWeight: '400',
+        fontSize: '0.85em',
+        letterSpacing: '0',
+        textTransform: 'none',
+        color: 'var(--ink)',
+        padding: '0.1em 0.32em',
+        backgroundColor: 'var(--raised)',
+      },
+      'a code': { color: 'inherit' },
+      'details > summary': {
+        color: 'var(--ink)',
+        cursor: 'pointer',
         fontWeight: '500',
-        transitionProperty: 'color, text-decoration-color',
-        transitionDuration: theme('transitionDuration.DEFAULT'),
-        transitionTimingFunction: theme('transitionTimingFunction.DEFAULT'),
-        '&:hover': {
-          color: 'var(--tw-prose-links-hover)',
-          textDecorationColor: 'var(--tw-prose-links-underline)',
-        },
-      },
-      ':is(h1, h2, h3) a': {
-        fontWeight: 'inherit',
-      },
-      strong: {
-        color: 'var(--tw-prose-bold)',
-        fontWeight: '600',
-      },
-      ':is(a, blockquote, thead th) strong': {
-        color: 'inherit',
-      },
-      code: {
-        color: 'var(--tw-prose-code)',
-        borderRadius: theme('borderRadius.lg'),
-        paddingTop: theme('padding.1'),
-        paddingRight: theme('padding[1.5]'),
-        paddingBottom: theme('padding.1'),
-        paddingLeft: theme('padding[1.5]'),
-        boxShadow: 'inset 0 0 0 1px var(--tw-prose-code-ring)',
-        backgroundColor: 'var(--tw-prose-code-bg)',
-        fontSize: theme('fontSize.2xs'),
-      },
-      ':is(a, h1, h2, h3, blockquote, thead th) code': {
-        color: 'inherit',
-      },
-      'h2 code': {
-        fontSize: theme('fontSize.base')[0],
-        fontWeight: 'inherit',
-      },
-      'h3 code': {
-        fontSize: theme('fontSize.sm')[0],
-        fontWeight: 'inherit',
-      },
-
-      // Overrides
-      ':is(h1, h2, h3) + *': {
-        marginTop: '0',
-      },
-      '> :first-child': {
-        marginTop: '0 !important',
-      },
-      '> :last-child': {
-        marginBottom: '0 !important',
       },
     },
   },
-  invert: {
-    css: {
-      '--tw-prose-body': 'var(--tw-prose-invert-body)',
-      '--tw-prose-headings': 'var(--tw-prose-invert-headings)',
-      '--tw-prose-links': 'var(--tw-prose-invert-links)',
-      '--tw-prose-links-hover': 'var(--tw-prose-invert-links-hover)',
-      '--tw-prose-links-underline': 'var(--tw-prose-invert-links-underline)',
-      '--tw-prose-bold': 'var(--tw-prose-invert-bold)',
-      '--tw-prose-counters': 'var(--tw-prose-invert-counters)',
-      '--tw-prose-bullets': 'var(--tw-prose-invert-bullets)',
-      '--tw-prose-hr': 'var(--tw-prose-invert-hr)',
-      '--tw-prose-quotes': 'var(--tw-prose-invert-quotes)',
-      '--tw-prose-quote-borders': 'var(--tw-prose-invert-quote-borders)',
-      '--tw-prose-captions': 'var(--tw-prose-invert-captions)',
-      '--tw-prose-code': 'var(--tw-prose-invert-code)',
-      '--tw-prose-code-bg': 'var(--tw-prose-invert-code-bg)',
-      '--tw-prose-code-ring': 'var(--tw-prose-invert-code-ring)',
-      '--tw-prose-th-borders': 'var(--tw-prose-invert-th-borders)',
-      '--tw-prose-td-borders': 'var(--tw-prose-invert-td-borders)',
-      '--tw-prose-th-bg': 'var(--tw-prose-invert-th-bg)',
-      '--tw-prose-td-bg': 'var(--tw-prose-invert-td-bg)',
-    },
-  },
-})
+}
