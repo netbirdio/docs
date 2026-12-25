@@ -1,6 +1,53 @@
-import { execSync } from 'child_process'
+import { execFileSync, execSync } from 'child_process'
 
 let _dateMapCache
+
+// Brand spelling and formatting marks alone don't count as an update.
+const normalize = (text) =>
+  text.replaceAll('NetBird', 'Netbird').replace(/[`*"“”\\]/g, '')
+
+/** Read `<commit>:<path>` files in a single git process, null when missing. */
+function readFiles(specs) {
+  const out = execFileSync('git', ['cat-file', '--batch'], {
+    input: specs.join('\n'),
+    maxBuffer: 256 * 1024 * 1024,
+  })
+  let offset = 0
+  return specs.map(() => {
+    const start = out.indexOf('\n', offset) + 1
+    const header = out.toString('utf8', offset, start).trim()
+    offset = start
+    if (header.endsWith(' missing')) return null
+    offset += Number(header.split(' ').at(-1)) + 1
+    return out.toString('utf8', start, offset - 1)
+  })
+}
+
+/**
+ * Date each MDX page by the last commit that changed more than spelling or
+ * formatting marks.
+ */
+function skipCosmeticCommits(map, history) {
+  let pages = [...history].filter(
+    ([path, commits]) => path.endsWith('.mdx') && commits.length > 1
+  )
+  while (pages.length) {
+    const files = readFiles(
+      pages.flatMap(([path, [last, previous]]) => [
+        `${last.hash}:${path}`,
+        `${previous.hash}:${path}`,
+      ])
+    )
+    pages = pages.filter(([path, commits], i) => {
+      const [after, before] = files.slice(i * 2, i * 2 + 2)
+      if (!after || !before || normalize(after) !== normalize(before))
+        return false
+      commits.shift()
+      map.set(path, commits[0].date)
+      return commits.length > 1
+    })
+  }
+}
 
 /**
  * Build a map of repo-relative path -> last commit date (YYYY-MM-DD) for every
@@ -8,8 +55,10 @@ let _dateMapCache
  * Memoised for the lifetime of the process.
  *
  * git log is reverse-chronological, so the first date seen for a path is its
- * most recent commit — the same value `git log -1 -- <path>` returns. Paths are
- * repo-relative with forward slashes, matching path.relative(repoRoot, file).
+ * most recent commit — the same value `git log -1 -- <path>` returns. MDX pages
+ * then skip commits that only changed brand spelling or formatting marks, so a
+ * bulk cleanup doesn't mark every page as updated. Paths are repo-relative with
+ * forward slashes, matching path.relative(repoRoot, file).
  *
  * Note: `git log --name-only` lists no files for merge commits, so content
  * introduced by a conflict-resolving merge is attributed to its source
@@ -38,25 +87,30 @@ export function buildGitDateMap() {
     }
     // core.quotePath=false keeps non-ASCII paths unquoted so line parsing is safe.
     const out = execSync(
-      'git -c core.quotePath=false log --format=%cI --name-only',
+      'git -c core.quotePath=false log --format="%cI %H" --name-only',
       {
         encoding: 'utf-8',
         maxBuffer: 128 * 1024 * 1024,
         stdio: ['pipe', 'pipe', 'ignore'],
       }
     )
-    let currentDate = null
+    const history = new Map()
+    let commit = null
     for (const line of out.split('\n')) {
       if (line === '') continue
       if (/^\d{4}-\d{2}-\d{2}T/.test(line)) {
-        currentDate = line.slice(0, 10)
+        commit = { date: line.slice(0, 10), hash: line.split(' ')[1] }
         continue
       }
-      if (currentDate && !map.has(line)) map.set(line, currentDate)
+      if (!commit) continue
+      if (!history.has(line)) history.set(line, [])
+      history.get(line).push(commit)
     }
+    for (const [path, [last]] of history) map.set(path, last.date)
+    skipCosmeticCommits(map, history)
   } catch (err) {
     console.warn(
-      `[git-dates] could not read git history — emitting no per-page dates: ${err.message}`
+      `[git-dates] could not fully read git history — per-page dates may be missing or too recent: ${err.message}`
     )
   }
   _dateMapCache = map
