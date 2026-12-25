@@ -325,6 +325,10 @@ export const docsNavigation = [
                         href: '/manage/reverse-proxy/custom-domains',
                     },
                     {
+                        title: 'DNS-01 Certificates',
+                        href: '/manage/reverse-proxy/dns-01-certificates',
+                    },
+                    {
                         title: 'Authentication',
                         href: '/manage/reverse-proxy/authentication',
                     },
