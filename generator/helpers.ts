@@ -40,3 +40,29 @@ export const toArrayWithKey = (obj: object, keyAs: string) =>
       return value
     })
   )
+
+// The API examples paste a JSON body into source code. These helpers turn the
+// JSON text into a valid literal for each language.
+
+const pythonNames = { true: 'True', false: 'False', null: 'None' }
+
+// Matches whole strings first, so only bare true/false/null are renamed.
+export const toPythonLiteral = (json: string) =>
+  json.replace(
+    /"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b/g,
+    (token) => pythonNames[token] ?? token
+  )
+
+// Inside a single-quoted shell string
+export const escapeShell = (json: string) => json.replace(/'/g, `'\\''`)
+
+// Inside a single-quoted PHP string
+export const escapePhp = (json: string) => json.replace(/[\\']/g, '\\$&')
+
+// Raw string, which cannot contain a backtick
+export const toGoString = (json: string) =>
+  '`' + json.replace(/`/g, '` + "`" + `') + '`'
+
+// Text block (Java 15+)
+export const toJavaString = (json: string) =>
+  '"""\n' + json.replace(/\\/g, '\\\\') + '"""'
