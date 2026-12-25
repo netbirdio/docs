@@ -11,6 +11,7 @@ import {
 import algoliasearch from 'algoliasearch/lite'
 import clsx from 'clsx'
 import escapeRegExp from 'lodash/escapeRegExp'
+import unescapeHtml from 'lodash/unescape'
 
 import { docsNavigation } from '@/components/NavigationDocs'
 import { apiNavigation } from '@/components/NavigationAPI'
@@ -78,9 +79,10 @@ function searchPages(pages, query) {
 }
 
 function fromAlgolia({ hierarchy, type, url, objectID }) {
+  // Headings in the hosted index are HTML-escaped.
   const levels = Object.entries(hierarchy)
     .filter(([key, value]) => value && (type === 'content' || key <= type))
-    .map(([, value]) => value)
+    .map(([, value]) => unescapeHtml(value))
   const { pathname, hash } = new URL(url, window.location.origin)
   return {
     objectID,
