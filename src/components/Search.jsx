@@ -106,9 +106,10 @@ function useAutocomplete() {
       navigator: {
         navigate: ({ itemUrl }) => router.push(itemUrl),
       },
-      getSources: () => [
+      getSources: ({ query }) => [
         {
           sourceId: 'documentation',
+          query: query.trim(),
           getItemUrl: ({ item }) => item.href,
           async getItems({ query }) {
             query = query.trim()
@@ -166,6 +167,8 @@ function SearchDialog({ onClose }) {
   const router = useRouter()
   const query = state.query?.trim()
   const collection = state.collections?.[0]
+  // The list keeps its previous items until the new search finishes.
+  const isStale = collection?.source.query !== query
   const inputProps = autocomplete.getInputProps({})
   const listProps = autocomplete.getListProps({ source: collection?.source })
 
@@ -205,6 +208,7 @@ function SearchDialog({ onClose }) {
             }
             aria-expanded={!!collection?.items.length}
             onKeyDown={(event) => {
+              if (event.key === 'Enter' && isStale) return
               if (event.key === 'Escape') {
                 event.preventDefault()
                 onClose()
