@@ -56,6 +56,23 @@ Also, note that you may end up having more than one NetBird reviewer provide you
 
 Furthermore, in some cases, one of your reviewers might ask for a technical review from a NetBird author when needed. Reviewers will do their best to provide feedback in a timely fashion but response time can vary based on circumstances.
 
+### Spelling the product name
+
+The site shows the product name as "Netbird", so type it that way. The build converts any remaining "NetBird" in page text, headings and image alt text, but not in these places:
+
+- `description` exports
+- Component props, such as tile names and descriptions
+- Sidebar titles in `src/components/NavigationDocs.jsx` and `src/components/NavigationAPI.jsx`
+- Text inside diagrams
+
+Put names that have to match the product in inline code, such as dashboard labels, notifications and file paths. Code always keeps the spelling you type:
+
+```mdx
+Select `NetBird SSH` as the protocol.
+```
+
+Don't respell "NetBird" in an existing heading. Section links come from the spelling in the file (`#net-bird-client-setup`), so changing it breaks links to that section.
+
 ## Code of conduct
 
 Participation in the NetBird community is governed by the [NetBirds' Code of Conduct](https://github.com/netbirdio/netbird/blob/main/CODE_OF_CONDUCT.md).
@@ -165,6 +182,58 @@ import {YouTube} from "@/components/YouTube"
 - `modestbranding` (number, optional): Reduces YouTube branding - `0` or `1` (default: `1`)
 - `controls` (number, optional): Show/hide controls - `0`, `1`, or `2` (default: `1`)
 - `rel` (number, optional): Show related videos - `0` or `1` (default: `1`)
+
+The video loads only after the reader clicks play. To show a preview image, add a 320×180 JPEG at `public/docs-static/img/youtube/<videoId>.jpg`.
+
+### Diagrams
+
+All diagrams open in a larger view when clicked. There are three ways to add one.
+
+#### Mermaid
+Works well for flowcharts and sequence diagrams. Fenced `mermaid` blocks render automatically:
+
+````mdx
+```mermaid
+flowchart LR
+  A[Laptop] --> B[Routing peer] --> C[Database]
+```
+````
+
+#### Text diagrams
+Add a `diagram` title to a code block that contains a box-drawing diagram. Without the title, it shows as a plain code block:
+
+````mdx
+```{{ diagram: 'Reaching a server through a routing peer' }}
+┌────────┐       ┌──────────────┐       ┌────────┐
+│ Laptop │ ────► │ Routing peer │ ────► │ Server │
+└────────┘       └──────────────┘       └────────┘
+```
+````
+
+#### Drawn diagrams
+These are components in `src/components/diagrams/` that you import into a page:
+
+```mdx
+import { Signal } from '@/components/diagrams/Architecture'
+
+<Signal />
+```
+
+To add one, export a 7680×4320 PNG to `public/docs-static/img/diagrams/` and wrap it in `DiagramImage`:
+
+```jsx
+export function Signal() {
+  return (
+    <DiagramImage
+      file="SignalNew.png"
+      title="Signal and STUN"
+      description="Each peer discovers its public IP address and port through STUN. The peers exchange encrypted connection candidates through Signal and then establish a direct WireGuard tunnel."
+    />
+  )
+}
+```
+
+Include the title in the image itself, because the page doesn't show it separately. `description` is the alt text, so explain what the diagram shows. For simpler drawings, build an SVG from `Diagram`, `Node` and `Edge` instead, as `src/components/diagrams/Examples.jsx` does.
 
 ### Button Component
 
