@@ -136,10 +136,14 @@ function rehypeSlugify() {
 }
 
 // Apply the wordmark spelling after slug generation so existing deep links
-// stay valid. Leave commands, filenames, URLs and other literal values alone.
+// stay valid. Leave commands, filenames, URLs, the dashboard's "NetBird-Only"
+// label and other literal values alone.
 function rehypeBrandName() {
   const prose = (value) =>
-    value.replace(/(?<![\w./\\])NetBird\b(?![./\\]\w| GmbH)/g, 'Netbird')
+    value.replace(
+      /(?<![\w./\\])NetBird\b(?![./\\]\w| GmbH|-Only\b)/g,
+      'Netbird'
+    )
   return (tree) => {
     visit(tree, (node) => {
       const tag = node.tagName ?? node.name
