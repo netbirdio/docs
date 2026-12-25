@@ -12,14 +12,15 @@ const LABEL_STYLES = [
   /"([^"\n]+)"/g,
   /(?<!\w)'([^'\n]+)'(?!\w)/g,
 ]
-// Replaces the "b" of the brand in prose and matches either spelling, so the
-// name can move into inline code, but respelling it there is an update.
-const ANY_CASE = '\x01'
+// Stands for the brand in prose and matches either spelling, so the name can
+// move into inline code, but respelling it there is an update.
+const PROSE_BRAND = 'Net\x01ird'
+const BRAND = /(Net[Bb\x01]ird)/
 function normalizeProse(text) {
   const code = []
   const prose = text
     .replace(/`([^`\n]+)`/g, (_, content) => `\0${code.push(content) - 1}\0`)
-    .replace(/Net[Bb]ird/g, `Net${ANY_CASE}ird`)
+    .replace(/Net[Bb]ird/g, PROSE_BRAND)
   return LABEL_STYLES.reduce(
     (result, style) => result.replace(style, '$1'),
     prose
@@ -30,14 +31,17 @@ const normalize = (text) =>
     .split(CODE_BLOCK)
     .map((part, i) => (i % 2 ? part : normalizeProse(part)))
     .join('')
+    .split(BRAND)
 function isCosmetic(before, after) {
   const a = normalize(before)
   const b = normalize(after)
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i] && a[i] !== ANY_CASE && b[i] !== ANY_CASE) return false
-  }
-  return true
+  return (
+    a.length === b.length &&
+    a.every(
+      (part, i) =>
+        part === b[i] || (i % 2 && [part, b[i]].includes(PROSE_BRAND))
+    )
+  )
 }
 
 /** Read `<commit>:<path>` files in a single git process, null when missing. */
