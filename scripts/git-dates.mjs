@@ -12,12 +12,14 @@ const LABEL_STYLES = [
   /"([^"\n]+)"/g,
   /(?<!\w)'([^'\n]+)'(?!\w)/g,
 ]
-function removeLabelStyles(text) {
+// Replaces the "b" of the brand in prose and matches either spelling, so the
+// name can move into inline code, but respelling it there is an update.
+const ANY_CASE = '\x01'
+function normalizeProse(text) {
   const code = []
-  const prose = text.replace(
-    /`([^`\n]+)`/g,
-    (_, content) => `\0${code.push(content) - 1}\0`
-  )
+  const prose = text
+    .replace(/`([^`\n]+)`/g, (_, content) => `\0${code.push(content) - 1}\0`)
+    .replace(/Net[Bb]ird/g, `Net${ANY_CASE}ird`)
   return LABEL_STYLES.reduce(
     (result, style) => result.replace(style, '$1'),
     prose
@@ -26,10 +28,17 @@ function removeLabelStyles(text) {
 const normalize = (text) =>
   text
     .split(CODE_BLOCK)
-    .map((part, i) =>
-      i % 2 ? part : removeLabelStyles(part.replaceAll('NetBird', 'Netbird'))
-    )
+    .map((part, i) => (i % 2 ? part : normalizeProse(part)))
     .join('')
+function isCosmetic(before, after) {
+  const a = normalize(before)
+  const b = normalize(after)
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i] && a[i] !== ANY_CASE && b[i] !== ANY_CASE) return false
+  }
+  return true
+}
 
 /** Read `<commit>:<path>` files in a single git process, null when missing. */
 function readFiles(specs) {
@@ -65,8 +74,7 @@ function skipCosmeticCommits(map, history) {
     )
     pages = pages.filter(([path, commits], i) => {
       const [after, before] = files.slice(i * 2, i * 2 + 2)
-      if (!after || !before || normalize(after) !== normalize(before))
-        return false
+      if (!after || !before || !isCosmetic(before, after)) return false
       commits.shift()
       map.set(path, commits[0].date)
       return commits.length > 1
