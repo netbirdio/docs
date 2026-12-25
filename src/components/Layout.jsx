@@ -12,6 +12,7 @@ import { findBranch } from '@/components/NavigationState'
 import { Prose } from '@/components/Prose'
 import { AnnouncementBanner } from '@/components/announcement-banner/AnnouncementBanner'
 import { useAnnouncements } from '@/components/announcement-banner/AnnouncementBannerProvider'
+import { useCookieConsent } from '@/components/cookie-consent/CookieConsentProvider'
 
 function Breadcrumbs({ api, pathname }) {
   const path = pathname.replace(/^\/ipa\//, '/api/')
@@ -33,6 +34,7 @@ function Breadcrumbs({ api, pathname }) {
 export function Layout({ children, title, tableOfContents }) {
   const { pathname } = useRouter()
   const { bannerHeight } = useAnnouncements()
+  const { showConsent } = useCookieConsent()
   const home = pathname === '/introduction' || pathname === '/'
   const api = pathname.startsWith('/ipa/')
   const resource = pathname.startsWith('/ipa/resources/')
@@ -41,6 +43,7 @@ export function Layout({ children, title, tableOfContents }) {
   return (
     <div
       className="docs-site"
+      inert={showConsent}
       style={{ '--banner-height': `${bannerHeight}px` }}
     >
       <a className="skip-link mono-label" href="#main">

@@ -107,7 +107,11 @@ export function Footer({ home }) {
       </div>
       <div className="small-print">
         <span>© {new Date().getFullYear()} Netbird</span>
-        <button type="button" onClick={openCookieSettings}>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={openCookieSettings}
+        >
           Cookie settings
         </button>
         <div className="social-links">

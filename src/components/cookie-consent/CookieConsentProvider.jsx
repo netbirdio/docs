@@ -21,10 +21,12 @@ const TRACKING_COOKIE_PREFIXES = [
 const CookieConsentContext = createContext({
   isAccepted: false,
   isDeclined: false,
+  needsChoice: false,
   showConsent: false,
   acceptCookies: () => {},
   declineCookies: () => {},
   openCookieSettings: () => {},
+  closeCookieSettings: () => {},
 })
 
 function parseConsent(raw) {
@@ -76,7 +78,8 @@ export function CookieConsentProvider({ children }) {
   const isLegalPage =
     router.pathname.startsWith('/privacy') ||
     router.pathname.startsWith('/terms')
-  const showConsent = settingsOpen || (hydrated && !saved && !isLegalPage)
+  // Keep the server-rendered page usable if the client scripts never run.
+  const needsChoice = hydrated && !saved && !isLegalPage
   const consent = saved?.value
 
   const acceptCookies = useCallback(() => {
@@ -112,10 +115,12 @@ export function CookieConsentProvider({ children }) {
       value={{
         isAccepted: consent === 'accepted',
         isDeclined: consent === 'declined',
-        showConsent,
+        needsChoice,
+        showConsent: needsChoice || settingsOpen,
         acceptCookies,
         declineCookies,
         openCookieSettings,
+        closeCookieSettings: () => setSettingsOpen(false),
       }}
     >
       {children}

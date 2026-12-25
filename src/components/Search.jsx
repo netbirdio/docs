@@ -303,7 +303,8 @@ export function Search({ className, mobile = false }) {
       if (
         event.key.toLowerCase() === 'k' &&
         (event.metaKey || event.ctrlKey) &&
-        buttonRef.current?.offsetWidth
+        buttonRef.current?.offsetWidth &&
+        !buttonRef.current.closest('[inert]')
       ) {
         event.preventDefault()
         setOpen(true)
