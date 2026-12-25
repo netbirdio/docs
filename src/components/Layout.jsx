@@ -80,7 +80,7 @@ export function Layout({ children, title, tableOfContents }) {
           </main>
           <Footer home={home} />
         </div>
-        {hasOutline && <PageOutline items={tableOfContents} />}
+        {hasOutline && <PageOutline key={pathname} items={tableOfContents} />}
       </div>
     </div>
   )
