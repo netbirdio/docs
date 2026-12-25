@@ -1,10 +1,12 @@
 import { execFileSync, execSync } from 'child_process'
+import { BRAND_NAME } from '../mdx/brand.mjs'
 
 let _dateMapCache
 
-// Respelling the brand or restyling a label as code, bold, italic, or quoted
-// text doesn't count as an update. Code blocks and the content of inline code
-// are compared as written.
+// Respelling the brand in page text or metadata, or restyling a label as code,
+// bold, italic, or quoted text, doesn't count as an update. Code blocks, inline
+// code, and names the site shows as typed, such as file names, are compared as
+// written.
 const CODE_BLOCK = /(^\s*```[\s\S]*?^\s*```)/m
 const LABEL_STYLES = [
   /\*\*([^*\n]+)\*\*/g,
@@ -20,7 +22,7 @@ function normalizeProse(text) {
   const code = []
   const prose = text
     .replace(/`([^`\n]+)`/g, (_, content) => `\0${code.push(content) - 1}\0`)
-    .replace(/Net[Bb]ird/g, PROSE_BRAND)
+    .replace(BRAND_NAME, PROSE_BRAND)
   return LABEL_STYLES.reduce(
     (result, style) => result.replace(style, '$1'),
     prose

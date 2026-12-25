@@ -55,7 +55,7 @@ Documentation pages are MDX files in `src/pages/` using the Next.js Pages Router
 ### Brand Spelling
 The site shows the product name as "Netbird", so type it that way in new text. At build time, `rehypeBrandName` in `mdx/rehype.mjs` converts any remaining "NetBird" in page text, headings, and image alt text.
 - The build doesn't convert `description` exports, component props, sidebar titles, React components, or text inside diagrams, so "NetBird" there reaches readers.
-- Put names that must match the product (dashboard labels, notifications, file paths) in inline code, which is never converted. The few plain-text exceptions, such as "NetBird-Only", live in `rehypeBrandName`.
+- Put names that must match the product (dashboard labels, notifications, file paths) in inline code, which is never converted. The few plain-text exceptions, such as "NetBird-Only", live in `mdx/brand.mjs`.
 - Don't respell "NetBird" in existing headings. Anchors come from the source text (`#net-bird-...`), so respelling breaks links to that section.
 
 ### Navigation

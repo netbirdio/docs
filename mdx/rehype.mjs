@@ -7,6 +7,7 @@ import shiki from 'shiki'
 import { toString } from 'mdast-util-to-string'
 import * as acorn from 'acorn'
 import { slugifyWithCounter } from '@sindresorhus/slugify'
+import { BRAND_NAME } from './brand.mjs'
 import { LAST_UPDATED_BY_ROUTE } from '../src/lib/last-updated-routes.mjs'
 
 const PAGES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/pages')
@@ -139,11 +140,7 @@ function rehypeSlugify() {
 // stay valid. Leave commands, filenames, URLs, the dashboard's "NetBird-Only"
 // label and other literal values alone.
 function rehypeBrandName() {
-  const prose = (value) =>
-    value.replace(
-      /(?<![\w./\\])NetBird\b(?![./\\]\w| GmbH|-Only\b)/g,
-      'Netbird'
-    )
+  const prose = (value) => value.replace(BRAND_NAME, 'Netbird')
   return (tree) => {
     visit(tree, (node) => {
       const tag = node.tagName ?? node.name
