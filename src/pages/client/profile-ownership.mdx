@@ -141,6 +141,7 @@ Set these variables on the daemon. For instructions, see [Client environment var
 | Variable | Description |
 | --- | --- |
 | `NB_DISABLE_PROFILE_OWNERSHIP` | Set to `true` to turn off profile ownership. All identified users can use all profiles and control all connections. Android and iOS always work this way. |
+| `NB_DISABLE_SESSION_ISOLATION` | Set to `true` to turn off the Windows session isolation described in [Shared Windows devices](#shared-windows-devices). |
 | `NB_DISABLE_DEFAULT_PROFILE_CLAIM` | Set to `true` to stop the automatic claim of the default profile. The default profile then has no owner until an administrator claims it. |
 
 <Warning>
@@ -232,11 +233,53 @@ On a shared machine, this has these results:
 
 - **All local users use the connection.** If Alice connects, Bob can log in and reach the same peers and resources as Alice. NetBird access policies apply to the peer, not to the local user.
 - **Only the session holder controls the daemon.** Bob cannot disconnect, switch profiles, or read detailed status. Bob gets a message that says another user has the machine connected.
-- **The connection stays after the owner logs out.** It stays until the owner or an administrator runs `netbird down`.
+- **The connection stays after the owner logs out.** It stays until the owner or an administrator runs `netbird down`. On Windows, see [Shared Windows devices](#shared-windows-devices) for when the daemon disconnects it.
 
 <Warning>
-  Do not use profile ownership to separate the network access of local users. Give a shared machine only the access that all its users need. To stop the connection at startup, run `netbird up --disable-auto-connect`, or set the `disableAutoConnect` [MDM key](/client/mdm-integration).
+  Do not use profile ownership alone to separate the network access of local users. Give a shared machine only the access that all its users need, or on Windows turn on [strict session isolation](#strict-session-isolation). To stop the connection at startup, run `netbird up --disable-auto-connect`, or set the `disableAutoConnect` [MDM key](/client/mdm-integration).
 </Warning>
+
+## Shared Windows devices
+
+On Windows, the daemon ties the connection of a user's profile to that user's Windows session. The daemon runs as LocalSystem and watches which accounts are signed in and which one is at the console. It disconnects the profile with the same action as `netbird down`. It does not sign the user out of NetBird or remove the peer, so the next sign-in needs no new login while the login is still valid.
+
+The daemon applies this to a profile that has an owner and was registered with SSO. It never applies it to a profile registered with a setup key, which is the connection of the machine, or to a profile without an owner.
+
+For a profile that was registered before NetBird recorded how it was registered, the daemon learns this at the next login, or while the profile is connected and login expiration applies to the peer. With login expiration off, the daemon cannot tell. Use [strict session isolation](#strict-session-isolation), or deregister the profile and log in again.
+
+| Event | Result |
+| --- | --- |
+| Another user takes the console while the owner's profile is connected | The daemon disconnects the profile at once. |
+| The owner returns to the console | The daemon reconnects the profile. If nobody is at the console and exactly one user with a disconnected profile has a session, for example over remote desktop, that user's profile reconnects. |
+| Another user tries to select or connect the owner's profile | The daemon refuses the request. |
+| The daemon starts, and the active profile belongs to a user who is not at the console | The profile stays disconnected until its owner is at the console. |
+| The daemon cannot read which users are signed in | The daemon disconnects the profile and does not reconnect it until it can read them. |
+
+A profile that the daemon disconnected is remembered in a state file, so it reconnects after a daemon restart.
+
+### Strict session isolation
+
+By default, the daemon disconnects a profile only when another user takes the console. A user who signs out of Windows, or whose session moves off the console, leaves the connection up until another user signs in.
+
+Set the [`strictSessionIsolation`](/client/mdm-integration#strictSessionIsolation) MDM key to `true` to also:
+
+- Disconnect the profile when the owner signs out, or leaves the console with no other user there. The daemon waits 2 seconds first, so that a session can move to remote desktop.
+- Apply the isolation to profiles that were registered before NetBird recorded how they were registered.
+- Restrict the NetBird interface with a Windows Filtering Platform filter. Only the owner and the SYSTEM, LocalService, and NetworkService accounts can send or receive traffic on the interface, for IPv4 and IPv6. Processes of other signed-in users cannot use the connection, including a user who is signed in at the same time as the owner.
+
+If the daemon cannot install the filter, it disconnects the profile. In [netstack mode](/client/environment-variables) there is no interface to restrict, so strict mode does not connect a user's profile. If it cannot read the MDM policy, strict mode stays on. The daemon reads the key on every evaluation, so a change applies without a restart.
+
+The filter allows the three service accounts because Windows services run as them on behalf of any user.
+
+The filter blocks every other account, including virtual service accounts such as `NT SERVICE\MSSQLSERVER` or `IIS APPPOOL\DefaultAppPool`. A service that runs under such an account cannot send or receive traffic over NetBird in strict mode. If the profile uses an exit node, all traffic goes through the NetBird interface, so other accounts have no internet access while the owner's profile is connected.
+
+### Turn off session isolation
+
+Set the environment variable `NB_DISABLE_SESSION_ISOLATION` to `true` on the daemon to turn off all of the above. Session isolation is also off when profile ownership is off.
+
+### Open the login at sign-in
+
+A user whose login expired, or who has not logged in yet, has to click **Connect**. To open the SSO login in the browser when the desktop app starts, set the [`openLoginAtSignIn`](/client/mdm-integration#openLoginAtSignIn) MDM key to `true`. The app only does so when the status is **Needs login** or **Session expired** and the active profile belongs to the signed-in user.
 
 ## Share a profile between users
 
