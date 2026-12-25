@@ -2,9 +2,19 @@ import { execFileSync, execSync } from 'child_process'
 
 let _dateMapCache
 
-// Brand spelling and formatting marks alone don't count as an update.
+// Respelling the brand or restyling a label as code, bold, or quoted text
+// doesn't count as an update. Code blocks are compared as written.
+const CODE_BLOCK = /(^\s*```[\s\S]*?^\s*```)/m
+const LABEL = /"?`([^`\n]+)`"?|\*\*([^*\n]+)\*\*|"([^"`*\n]+)"/g
 const normalize = (text) =>
-  text.replaceAll('NetBird', 'Netbird').replace(/[`*"“”\\]/g, '')
+  text
+    .split(CODE_BLOCK)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replaceAll('NetBird', 'Netbird').replace(LABEL, '$1$2$3')
+    )
+    .join('')
 
 /** Read `<commit>:<path>` files in a single git process, null when missing. */
 function readFiles(specs) {
@@ -25,7 +35,7 @@ function readFiles(specs) {
 
 /**
  * Date each MDX page by the last commit that changed more than spelling or
- * formatting marks.
+ * label styling.
  */
 function skipCosmeticCommits(map, history) {
   let pages = [...history].filter(
@@ -56,7 +66,7 @@ function skipCosmeticCommits(map, history) {
  *
  * git log is reverse-chronological, so the first date seen for a path is its
  * most recent commit — the same value `git log -1 -- <path>` returns. MDX pages
- * then skip commits that only changed brand spelling or formatting marks, so a
+ * then skip commits that only changed brand spelling or label styling, so a
  * bulk cleanup doesn't mark every page as updated. Paths are repo-relative with
  * forward slashes, matching path.relative(repoRoot, file).
  *
