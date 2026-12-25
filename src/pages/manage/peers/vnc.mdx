@@ -127,6 +127,10 @@ The connection screen has these options:
 
 On Linux, **Current screen** also shows Wayland sessions of GNOME and KDE Plasma. NetBird captures them through the desktop's screen sharing portal, from a helper process it starts inside the signed-in user's session. Nothing has to be configured on the peer.
 
+The helper runs as the user who is signed in at the console, and it follows that session. When the console switches to another user, the helper stops and a new one starts for that user on the next connection. If the NetBird service stops unexpectedly, the next start of NetBird stops any helper left running, whether or not the VNC server is enabled.
+
+When NetBird runs as a regular user without root, for example in netstack mode, it captures that user's own Wayland session directly and starts no helper. The screen sharing portal is opened on the first connection. If the portal cannot be opened, the connection fails.
+
 - **KDE Plasma**: NetBird allows itself in Plasma's remote desktop permissions while it starts a session and removes the permission afterwards, so no Plasma dialog is shown and no standing permission is left. To keep Plasma's own dialog, set `NB_VNC_REQUIRE_PORTAL_DIALOG=true` in the environment of the NetBird service.
 - **GNOME**: the first connection shows GNOME's **Remote Desktop** dialog on the peer, and the person at the peer has to choose **Share**. With **Remember This Selection** checked, later connections do not ask again. If **Allow Remote Interaction** is left off, the session is view-only.
 
@@ -231,6 +235,7 @@ Move the pointer to the top edge of the window to show the toolbar. Drag its han
 | Control | What it does |
 | --- | --- |
 | **Ctrl+Alt+Del** | Sends Ctrl+Alt+Del to the peer. Shown for Windows peers, and hidden in view-only sessions. |
+| **Display** | Picks which of the remote machine's displays to show. Disabled when the machine has one display. Not available for external servers. See [Multiple displays](#multiple-displays). |
 | **Paste** | Types the text on your clipboard on the remote machine. It works on login screens, where the clipboard is not shared. Not available for external servers. |
 | **Remote cursor** | Also shows the remote machine's own pointer. Not available for external servers, in view-only sessions, or for macOS peers. |
 | **End session** | Ends your session. Nothing changes on the peer. The window offers **Reconnect**. |
@@ -251,6 +256,28 @@ While a connection is being set up, the viewer window tells you what it is waiti
 
 If the connection fails, the connection screen comes back with the reason. When a session ends, or you choose **End session**, the window shows **Disconnected from** the peer's name with a **Reconnect** link. If the viewer cannot find the peer, it says **No peer selected** or **Could not load this peer**. Close the window and open it again from the peer.
 
+### Multiple displays
+
+When the remote machine has more than one display, the **Display** menu in the toolbar lists them with their name and resolution, and marks the primary one. The viewer shows one display at a time. Choosing another display resizes the view to it. With a single display the menu is disabled.
+
+Each viewer picks its own display. Other viewers connected to the same machine keep the display they chose, and view-only sessions can switch displays too. On X11, Windows and macOS, displays added or removed during a session appear in the menu within a couple of seconds. When the display being shown is removed, the view moves to the default display.
+
+| Peer | Displays listed | Shown on connect |
+| --- | --- | --- |
+| Linux, X11 | Each RandR monitor by its output name, such as `DP-1` or `HDMI-1`, plus **All displays**, which shows the whole desktop | The primary monitor, or the first one when none is primary |
+| Windows | Each monitor | The primary display |
+| macOS | Each display | The main display |
+
+Windows and macOS have no **All displays** entry.
+
+On Linux X11 peers, earlier NetBird versions always showed the whole desktop. A viewer without the **Display** menu now sees only the display shown on connect.
+
+On Wayland desktops (GNOME and KDE Plasma), the menu lists the monitors shared through the desktop's screen sharing portal, named **Monitor 1**, **Monitor 2** and so on. Wayland does not give screen sharing applications the connector names of monitors. There is no **All displays** entry. The viewer opens on the first monitor the portal lists. The portal shares the monitors once, when the session starts: a monitor connected later appears only after you reconnect, and a monitor that stops sharing leaves the menu.
+
+On GNOME, the **Remote Desktop** dialog lists the monitors, and the person at the peer ticks the ones to share. Only those appear in the **Display** menu. With **Remember This Selection** checked, GNOME reuses that choice on later connections, also after a monitor is added. To choose again, delete `~/.local/state/netbird/vnc-portal-token` in the home directory of the signed-in user. The dialog then appears on the next connection, and NetBird saves the new choice after it is approved. On KDE Plasma, all monitors are shared without a dialog.
+
+On wlroots compositors and Hyprland, the portal's own chooser or its `output_name` setting decides which screen is shared. See [Wayland desktops](#wayland-desktops).
+
 ### Clipboard
 
 - Text copied on the remote machine is copied to your browser clipboard. A Wayland desktop whose portal has no clipboard support does not share its clipboard. **Paste** still types your text there when the session has remote input.
@@ -270,6 +297,7 @@ If the connection fails, the connection screen comes back with the reason. When 
 - Ctrl+Alt+Del for Windows peers, including the sign-in screen, UAC prompts and the lock screen.
 - View-only sessions.
 - Remote cursor.
+- Multiple displays, one at a time. See [Multiple displays](#multiple-displays).
 - IPv4 and IPv6.
 - Two modes on Linux and FreeBSD: the current screen, or a separate desktop.
 - The text console of Linux and FreeBSD machines without a graphical session. See [Text console](#text-console).
@@ -282,7 +310,7 @@ If the connection fails, the connection screen comes back with the reason. When 
 | Needs a user signed in | An X11 session or a Wayland session on Linux (other than GNOME and KDE Plasma, view-only or unsupported), or the text console when there is none | A locked or sign-in screen is refused while approval is on. It works with approval off | Yes. At the login window the connection is refused |
 | Remote cursor | Yes | Yes | No. The pointer of the person on the Mac is not shown, so you cannot see their mouse move |
 | Text console | Linux: yes, with input when `uinput` is available. FreeBSD: view-only | Not applicable | Not applicable |
-| Display shown | The screen | The primary screen | The main display only, at half resolution on Retina displays |
+| Display shown | One display at a time, or **All displays** on X11 | One display at a time. The primary display first | One display at a time. The main display first, at half resolution on Retina displays |
 | The peer's user has to grant | Nothing. On GNOME Wayland, **Share** in GNOME's dialog the first time | Nothing | **Screen Recording** and **Accessibility** |
 | **Ctrl+Alt+Del** | Not applicable | Yes, except on Windows Server Core | Not applicable |
 
@@ -402,7 +430,7 @@ Choose **External** to reach a VNC server that is already running on the peer, o
 
 - The built-in server is reachable only through the Dashboard's browser viewer.
 - Access policies have no VNC rule type. Access is granted for each session, to the Dashboard user who starts it.
-- Only one display is shown per peer.
+- The viewer shows one display at a time. Only X11 peers offer a view of all displays together.
 - On Linux, full control of a Wayland session works on GNOME and KDE Plasma. Sway, Hyprland, XFCE in its Wayland mode and other desktops whose screen sharing portal has no remote input are view-only. See [Wayland desktops](#wayland-desktops).
 - On a Wayland desktop with more than one keyboard layout, characters are typed with the first layout. On KDE Plasma, characters the layout has no key for are dropped. See [Keyboard layouts](#keyboard-layouts).
 - On a Wayland desktop, the sign-in screen is not shown. **Current screen** connects once a user is signed in.
