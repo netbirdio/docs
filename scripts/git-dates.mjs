@@ -2,17 +2,32 @@ import { execFileSync, execSync } from 'child_process'
 
 let _dateMapCache
 
-// Respelling the brand or restyling a label as code, bold, or quoted text
-// doesn't count as an update. Code blocks are compared as written.
+// Respelling the brand or restyling a label as code, bold, italic, or quoted
+// text doesn't count as an update. Code blocks and the content of inline code
+// are compared as written.
 const CODE_BLOCK = /(^\s*```[\s\S]*?^\s*```)/m
-const LABEL = /"?`([^`\n]+)`"?|\*\*([^*\n]+)\*\*|"([^"`*\n]+)"/g
+const LABEL_STYLES = [
+  /\*\*([^*\n]+)\*\*/g,
+  /(?<![\w*])\*(?!\s)([^*\n]+)(?<!\s)\*(?![\w*])/g,
+  /"([^"\n]+)"/g,
+  /(?<!\w)'([^'\n]+)'(?!\w)/g,
+]
+function removeLabelStyles(text) {
+  const code = []
+  const prose = text.replace(
+    /`([^`\n]+)`/g,
+    (_, content) => `\0${code.push(content) - 1}\0`
+  )
+  return LABEL_STYLES.reduce(
+    (result, style) => result.replace(style, '$1'),
+    prose
+  ).replace(/\0(\d+)\0/g, (_, index) => code[index])
+}
 const normalize = (text) =>
   text
     .split(CODE_BLOCK)
     .map((part, i) =>
-      i % 2
-        ? part
-        : part.replaceAll('NetBird', 'Netbird').replace(LABEL, '$1$2$3')
+      i % 2 ? part : removeLabelStyles(part.replaceAll('NetBird', 'Netbird'))
     )
     .join('')
 
