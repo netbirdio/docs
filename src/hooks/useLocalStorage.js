@@ -1,51 +1,39 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 
-export function useLocalStorage(key, initialValue) {
-  let [storedValue, setStoredValue] = useState(() => {
-    if (typeof window === 'undefined') {
-      return initialValue
-    }
+const subscribe = () => () => {}
 
-    try {
-      let item = window.localStorage.getItem(key)
-      return item ? JSON.parse(item) : initialValue
-    } catch {
-      return initialValue
-    }
-  })
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return
-    }
-
-    try {
-      let item = window.localStorage.getItem(key)
-      setStoredValue(item ? JSON.parse(item) : initialValue)
-    } catch {
-      setStoredValue(initialValue)
-    }
-  }, [initialValue, key])
-
-  let setValue = useCallback(
-    (value) => {
-      setStoredValue((previousValue) => {
-        let valueToStore =
-          typeof value === 'function' ? value(previousValue) : value
-
-        if (typeof window !== 'undefined') {
-          if (valueToStore === undefined) {
-            window.localStorage.removeItem(key)
-          } else {
-            window.localStorage.setItem(key, JSON.stringify(valueToStore))
-          }
-        }
-
-        return valueToStore
-      })
-    },
-    [key]
+// Use the server default on the first render, then reveal the saved value.
+// This also works when the browser blocks reads or writes to localStorage.
+export function useLocalStorage(key, initialValue, deserialize = JSON.parse) {
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false
   )
 
-  return [storedValue, setValue]
+  function read() {
+    if (typeof window === 'undefined') return initialValue
+    try {
+      const raw = window.localStorage.getItem(key)
+      if (raw !== null) return deserialize(raw)
+    } catch {}
+    return initialValue
+  }
+
+  const [stored, setStored] = useState(() => ({ key, value: read() }))
+  if (stored.key !== key) setStored({ key, value: read() })
+
+  const setValue = useCallback(
+    (value) => {
+      const next = typeof value === 'function' ? value(stored.value) : value
+      try {
+        if (next === undefined) window.localStorage.removeItem(key)
+        else window.localStorage.setItem(key, JSON.stringify(next))
+      } catch {}
+      setStored({ key, value: next })
+    },
+    [key, stored.value]
+  )
+
+  return [hydrated ? stored.value : initialValue, setValue, hydrated]
 }

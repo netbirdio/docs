@@ -1,4 +1,7 @@
+import { useState } from 'react'
+import Image from 'next/image'
 import clsx from 'clsx'
+import { DocIcon } from '@/components/DocIcon'
 
 /**
  * Extracts YouTube video ID from various YouTube URL formats
@@ -7,7 +10,11 @@ function extractYouTubeId(url) {
   if (!url) return null
 
   // If it's already just an ID, return it
-  if (!url.includes('youtube.com') && !url.includes('youtu.be') && !url.includes('/')) {
+  if (
+    !url.includes('youtube.com') &&
+    !url.includes('youtu.be') &&
+    !url.includes('/')
+  ) {
     return url
   }
 
@@ -34,7 +41,7 @@ function extractYouTubeId(url) {
 
 /**
  * YouTube video embed component
- * 
+ *
  * Usage:
  * <YouTube videoId="CFa7SY4Up9k" />
  * <YouTube url="https://www.youtube.com/watch?v=CFa7SY4Up9k" />
@@ -42,18 +49,21 @@ function extractYouTubeId(url) {
  * <YouTube videoId="CFa7SY4Up9k" start={175} />
  * <YouTube videoId="CFa7SY4Up9k" color="white" modestbranding={1} />
  */
-export function YouTube({ 
-  videoId, 
-  url, 
-  title, 
-  start, 
+export function YouTube({
+  videoId,
+  url,
+  title,
+  start,
   color = 'white', // 'red' | 'white' - controls progress bar color (default: white)
   modestbranding = 1, // 0 | 1 - reduces YouTube branding (1 = minimal, default: 1 = minimal)
   controls, // 0 | 1 | 2 - show/hide player controls (0 = hide, 1 = show, 2 = delayed)
   rel = 1, // 0 | 1 - show related videos from same channel (0 = hide, 1 = show, default: 1 = show)
-  className, 
-  ...props 
+  className,
+  autoPlay = false,
+  ...props
 }) {
+  const [requested, setRequested] = useState(false)
+  const [missingThumbnail, setMissingThumbnail] = useState(false)
   // Extract video ID from URL if provided
   const id = videoId || extractYouTubeId(url)
 
@@ -71,14 +81,42 @@ export function YouTube({
     }
   }
 
+  // Keep third-party embeds out of the initial page. The overview dialog
+  // already opens in response to a play action, so it goes straight to video.
+  if (!autoPlay && !requested) {
+    return (
+      <button
+        className={clsx('not-prose video-guide', className)}
+        type="button"
+        onClick={() => setRequested(true)}
+      >
+        <DocIcon name="play" size={24} />
+        <span>
+          <span className="mono-label">YouTube</span>
+          {title || 'Watch the video guide'}
+        </span>
+        {!missingThumbnail && (
+          <Image
+            src={`/docs-static/img/youtube/${id}.jpg`}
+            width={320}
+            height={180}
+            alt=""
+            unoptimized
+            onError={() => setMissingThumbnail(true)}
+          />
+        )}
+      </button>
+    )
+  }
+
   // Build embed URL with parameters
-  let embedUrl = `https://www.youtube.com/embed/${id}`
-  const params = new URLSearchParams()
-  
+  let embedUrl = `https://www.youtube-nocookie.com/embed/${id}`
+  const params = new URLSearchParams({ autoplay: '1' })
+
   if (startTime) {
     params.append('start', startTime.toString())
   }
-  
+
   // Add color parameter - YouTube defaults to 'red', so we need to set 'white' explicitly
   if (color === 'white') {
     params.append('color', 'white')
@@ -94,7 +132,7 @@ export function YouTube({
   if (rel === 0) {
     params.append('rel', '0')
   }
-  
+
   const queryString = params.toString()
   if (queryString) {
     embedUrl += `?${queryString}`
@@ -103,9 +141,7 @@ export function YouTube({
   return (
     <div
       className={clsx(
-        'relative w-full overflow-hidden my-6',
-        'ml-[10px] mr-auto',
-        'max-w-[40rem] lg:max-w-[50rem]',
+        'relative my-6 w-full overflow-hidden rounded-md bg-[var(--ground)]',
         className
       )}
       style={{ aspectRatio: '16 / 9' }}
@@ -116,7 +152,7 @@ export function YouTube({
         title={title || 'YouTube video player'}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen
-        className="absolute top-0 left-0 w-full h-full rounded-lg border-0"
+        className="absolute left-0 top-0 h-full w-full border-0"
       />
     </div>
   )

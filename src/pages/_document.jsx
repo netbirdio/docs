@@ -1,48 +1,45 @@
 import { Head, Html, Main, NextScript } from 'next/document'
 
+// Apply the saved reading preference before first paint. Dusk is the default.
 const modeScript = `
-  let darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-
-  updateMode()
-  darkModeMediaQuery.addEventListener('change', updateModeWithoutTransitions)
-  window.addEventListener('storage', updateModeWithoutTransitions)
-
   function updateMode() {
-    let isSystemDarkMode = darkModeMediaQuery.matches
-    let isDarkMode = window.localStorage.isDarkMode === 'true' || (!('isDarkMode' in window.localStorage) && isSystemDarkMode)
-
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-
-    if (isDarkMode === isSystemDarkMode) {
-      delete window.localStorage.isDarkMode
-    }
+    try {
+      document.documentElement.classList.toggle('dark', localStorage.isDarkMode !== 'false')
+    } catch {}
   }
-
-  function disableTransitionsTemporarily() {
-    document.documentElement.classList.add('[&_*]:!transition-none')
-    window.setTimeout(() => {
-      document.documentElement.classList.remove('[&_*]:!transition-none')
-    }, 0)
-  }
-
-  function updateModeWithoutTransitions() {
-    disableTransitionsTemporarily()
-    updateMode()
-  }
+  updateMode()
+  window.addEventListener('storage', updateMode)
 `
 
 export default function Document() {
   return (
-    <Html lang="en">
+    <Html lang="en" className="dark">
       <Head>
-          <script dangerouslySetInnerHTML={{ __html: modeScript }} />
-          <link rel="shortcut icon" href="/docs-static/img/favicon.ico" />
+        <script dangerouslySetInnerHTML={{ __html: modeScript }} />
+        <link rel="icon" href="/docs-static/img/favicon.ico" sizes="any" />
+        <link
+          rel="icon"
+          href="/docs-static/brand/icon.png"
+          type="image/png"
+          sizes="192x192"
+        />
+        <link rel="apple-touch-icon" href="/docs-static/brand/apple-icon.png" />
+        <link
+          rel="preload"
+          href="/docs-static/brand/fonts/TimelessGrotesk-Regular.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/docs-static/brand/fonts/GeistMono-Latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
       </Head>
-      <body className="bg-white antialiased dark:bg-[#181A1D]">
+      <body className="antialiased">
         <Main />
         <NextScript />
       </body>

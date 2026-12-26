@@ -22,7 +22,9 @@ const icons = {
       <path d="M9 9a4.2 4.2 0 0 1 6 0" />
     </>
   ),
-  cloud: <path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17 18H7Z" />,
+  cloud: (
+    <path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17 18H7Z" />
+  ),
   firewall: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="1" />
@@ -90,7 +92,7 @@ function StepIcon({ name, className }) {
  */
 export function PathFlow({ steps = [], caption, compact = false }) {
   const n = steps.length
-  const iconBox = compact ? 'h-11 w-11 rounded-xl' : 'h-14 w-14 rounded-2xl'
+  const iconBox = compact ? 'h-11 w-11' : 'h-14 w-14'
   const iconSize = compact ? 'h-5 w-5' : 'h-6 w-6'
   const minW = compact ? 'min-w-[84px]' : 'min-w-[108px]'
 
@@ -108,21 +110,19 @@ export function PathFlow({ steps = [], caption, compact = false }) {
                 <div className="relative flex h-14 w-full items-center justify-center">
                   {i > 0 && (
                     <span
-                      className="absolute left-0 top-1/2 h-px w-1/2 -translate-y-1/2 bg-netbird/40"
+                      className="absolute left-0 top-1/2 h-px w-1/2 -translate-y-1/2 border-t border-dashed border-[var(--quiet)]"
                       aria-hidden="true"
                     />
                   )}
                   {i < n - 1 && (
                     <span
-                      className="absolute right-0 top-1/2 h-px w-1/2 -translate-y-1/2 bg-netbird/40"
+                      className="absolute right-0 top-1/2 h-px w-1/2 -translate-y-1/2 border-t border-dashed border-[var(--quiet)]"
                       aria-hidden="true"
                     />
                   )}
                   <span
-                    className={`relative z-10 flex items-center justify-center bg-zinc-50 text-netbird ring-1 ring-inset dark:bg-white/5 ${iconBox} ${
-                      isDest
-                        ? 'ring-netbird/60 dark:ring-netbird/60'
-                        : 'ring-zinc-900/10 dark:ring-white/10'
+                    className={`relative z-10 flex items-center justify-center bg-[var(--ground)] text-[var(--ink)] ring-1 ring-inset ${iconBox} ${
+                      isDest ? 'ring-netbird' : 'ring-[var(--rule-strong)]'
                     }`}
                   >
                     <StepIcon name={step.icon} className={iconSize} />
@@ -130,19 +130,17 @@ export function PathFlow({ steps = [], caption, compact = false }) {
                 </div>
 
                 <span
-                  className={`mt-3 text-[0.65rem] font-semibold uppercase tracking-wider ${
-                    isDest
-                      ? 'text-netbird'
-                      : 'text-zinc-400 dark:text-zinc-500'
+                  className={`mono-label mt-3 ${
+                    isDest ? 'text-[var(--accent)]' : 'text-[var(--quiet)]'
                   }`}
                 >
                   {step.label ?? (isDest ? 'Destination' : `Step ${i + 1}`)}
                 </span>
-                <span className="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">
+                <span className="mt-1 text-sm font-medium text-[var(--ink)]">
                   {step.title}
                 </span>
                 {!compact && step.description && (
-                  <span className="mt-1 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                  <span className="mt-1 text-xs leading-5 text-[var(--quiet)]">
                     {step.description}
                   </span>
                 )}
@@ -152,7 +150,7 @@ export function PathFlow({ steps = [], caption, compact = false }) {
         </ol>
       </div>
       {caption && (
-        <figcaption className="mt-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
+        <figcaption className="mt-2 text-center text-xs text-[var(--quiet)]">
           {caption}
         </figcaption>
       )}

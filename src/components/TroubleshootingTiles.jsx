@@ -1,7 +1,6 @@
 import Link from 'next/link'
-import { motion, useMotionTemplate, useMotionValue } from 'framer-motion'
 
-import { GridPattern } from '@/components/GridPattern'
+import { DocIcon } from '@/components/DocIcon'
 import { Heading } from '@/components/Heading'
 
 // Monochrome inline SVG icons. They use `currentColor` so they inherit the
@@ -15,7 +14,9 @@ const icons = {
       <path d="M2 20h20" />
     </>
   ),
-  cloud: <path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17 18H7Z" />,
+  cloud: (
+    <path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17 18H7Z" />
+  ),
   server: (
     <>
       <rect x="4" y="4" width="16" height="6" rx="1.5" />
@@ -101,135 +102,47 @@ function TileIcon({ name }) {
   )
 }
 
-function TilePattern({ mouseX, mouseY }) {
-  let maskImage = useMotionTemplate`radial-gradient(180px at ${mouseX}px ${mouseY}px, white, transparent)`
-  let style = { maskImage, WebkitMaskImage: maskImage }
-
-  return (
-    <div className="pointer-events-none">
-      <div className="absolute inset-0 rounded-2xl transition duration-300 [mask-image:linear-gradient(white,transparent)] group-hover:opacity-50">
-        <GridPattern
-          width={72}
-          height={56}
-          x="50%"
-          className="absolute inset-x-0 inset-y-[-30%] h-[160%] w-full skew-y-[-18deg] fill-black/[0.02] stroke-black/5 dark:fill-white/1 dark:stroke-white/2.5"
-        />
-      </div>
-      <motion.div
-        className="absolute inset-0 rounded-2xl bg-gradient-to-r from-[#FFAC1C] to-[#F28C28] opacity-0 transition duration-300 group-hover:opacity-30 dark:group-hover:opacity-60 dark:from-[#F28C28]/30 dark:to-[#FF7518]/30"
-        style={style}
-      />
-    </div>
-  )
-}
-
 function TroubleshootingCard({ item }) {
-  let mouseX = useMotionValue(0)
-  let mouseY = useMotionValue(0)
-
-  function onMouseMove({ currentTarget, clientX, clientY }) {
-    let { left, top } = currentTarget.getBoundingClientRect()
-    mouseX.set(clientX - left)
-    mouseY.set(clientY - top)
-  }
-
   return (
-    // Plain container <div> — NOT an <a>. The title link and each chip are the
-    // only interactive elements, which keeps the markup free of nested
-    // interactive (link-inside-link) HTML. A card without a dedicated landing
-    // page (e.g. NetBird Cloud) simply renders its title as plain text; its
-    // chips still link to the relevant docs.
-    <div
-      onMouseMove={onMouseMove}
-      className="group relative flex flex-col rounded-2xl bg-zinc-50 transition-shadow hover:shadow-md hover:shadow-zinc-900/5 dark:bg-white/2.5 dark:hover:shadow-black/5"
-    >
-      <TilePattern mouseX={mouseX} mouseY={mouseY} />
-      <div className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-zinc-900/7.5 group-hover:ring-zinc-900/10 dark:ring-white/10 dark:group-hover:ring-white/20" />
-      <div className="relative flex flex-1 flex-col p-4">
-        <div className="flex items-center gap-x-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-zinc-700 ring-1 ring-inset ring-zinc-900/7.5 dark:bg-white/5 dark:text-zinc-300 dark:ring-white/10">
-            <TileIcon name={item.icon} />
-          </span>
-          <h3 className="text-sm font-semibold leading-7 text-zinc-900 dark:text-white">
-            {item.href ? (
-              <Link
-                href={item.href}
-                className="transition hover:text-[#F28C28] dark:hover:text-[#FFAC1C]"
-              >
-                {item.title}
-              </Link>
-            ) : (
-              item.title
-            )}
-          </h3>
+    <div className="help-card">
+      <h3>
+        <TileIcon name={item.icon} />
+        {item.href ? (
+          <Link href={item.href}>
+            {item.title} <DocIcon name="arrow" />
+          </Link>
+        ) : (
+          item.title
+        )}
+      </h3>
+      {item.description && <p>{item.description}</p>}
+      {item.chips?.length > 0 && (
+        <div className="help-links">
+          {item.chips.map((chip) => (
+            <Link href={chip.href} key={chip.href}>
+              {chip.label}
+            </Link>
+          ))}
         </div>
-
-        {item.description && (
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            {item.description}
-          </p>
-        )}
-
-        {item.chips && item.chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {item.chips.map((chip) => (
-              <Link
-                key={chip.href}
-                href={chip.href}
-                className="inline-flex items-center rounded-full bg-zinc-900/5 px-2.5 py-1 text-xs font-medium text-zinc-700 ring-1 ring-inset ring-zinc-900/10 transition hover:bg-zinc-900/10 hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:ring-white/10 dark:hover:bg-white/10 dark:hover:text-white"
-              >
-                {chip.label}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   )
 }
 
-/**
- * Troubleshooting hub grid: richer icon + chip cards.
- *
- * @param {string} [title] - Section heading (e.g. "Find your issue by area")
- * @param {string} [id] - Optional id for the heading anchor
- * @param {string} [description] - Optional description below the title
- * @param {Array<{
- *   title: string,
- *   href?: string,                         // title links here; omit for a "coming soon" card
- *   icon: string,                          // key into the inline icon set
- *   description?: string,
- *   chips?: Array<{label: string, href: string}>
- * }>} items
- */
 export function TroubleshootingTiles({ title, id, description, items }) {
-  const hasHeader = title || description
-
   return (
-    <div className="my-16 xl:max-w-none">
+    <section className="my-10">
       {title && (
         <Heading level={2} id={id} anchor={!!id}>
           {title}
         </Heading>
       )}
-      {description && (
-        <div
-          className={`text-sm text-zinc-600 dark:text-zinc-400 ${title ? 'mt-4' : ''}`}
-        >
-          {description}
-        </div>
-      )}
-      <div
-        className={`not-prose grid grid-cols-1 gap-8 sm:grid-cols-2 ${
-          hasHeader
-            ? 'mt-4 border-t border-zinc-900/5 pt-10 dark:border-white/5'
-            : ''
-        }`}
-      >
+      {description && <p>{description}</p>}
+      <div className="not-prose docs-tiles help-tiles">
         {items.map((item) => (
           <TroubleshootingCard key={item.title} item={item} />
         ))}
       </div>
-    </div>
+    </section>
   )
 }

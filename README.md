@@ -29,7 +29,7 @@ Small fixes like typos, broken links, or documentation corrections can go straig
 [pull request](#contributing-to-the-docs).
 
 ### Requirements
-* node 16
+* node 20.9+
 * npm 8+
 
 ### Installation
@@ -58,7 +58,7 @@ Furthermore, in some cases, one of your reviewers might ask for a technical revi
 
 ## Code of conduct
 
-Participation in the NetBird community is governed by the [NetBirds' Code of Conduct](https://github.com/netbirdio/netbird/blob/main/CODE_OF_CONDUCT.md).
+Participation in the NetBird community is governed by the [NetBird Code of Conduct](https://github.com/netbirdio/netbird/blob/main/CODE_OF_CONDUCT.md).
 
 ## Components and Use
 
@@ -166,6 +166,58 @@ import {YouTube} from "@/components/YouTube"
 - `controls` (number, optional): Show/hide controls - `0`, `1`, or `2` (default: `1`)
 - `rel` (number, optional): Show related videos - `0` or `1` (default: `1`)
 
+The video loads only after the reader clicks play. To show a preview image, add a 320×180 JPEG at `public/docs-static/img/youtube/<videoId>.jpg`.
+
+### Diagrams
+
+All diagrams open in a larger view when clicked. There are three ways to add one.
+
+#### Mermaid
+Works well for flowcharts and sequence diagrams. Fenced `mermaid` blocks render automatically:
+
+````mdx
+```mermaid
+flowchart LR
+  A[Laptop] --> B[Routing peer] --> C[Database]
+```
+````
+
+#### Text diagrams
+Add a `diagram` title to a code block that contains a box-drawing diagram. Without the title, it shows as a plain code block:
+
+````mdx
+```{{ diagram: 'Reaching a server through a routing peer' }}
+┌────────┐       ┌──────────────┐       ┌────────┐
+│ Laptop │ ────► │ Routing peer │ ────► │ Server │
+└────────┘       └──────────────┘       └────────┘
+```
+````
+
+#### Drawn diagrams
+These are components in `src/components/diagrams/` that you import into a page:
+
+```mdx
+import { Signal } from '@/components/diagrams/Architecture'
+
+<Signal />
+```
+
+To add one, export a 7680×4320 PNG to `public/docs-static/img/diagrams/` and wrap it in `DiagramImage`:
+
+```jsx
+export function Signal() {
+  return (
+    <DiagramImage
+      file="SignalAndStun.png"
+      title="Signal and STUN"
+      description="Each peer discovers its public IP address and port through STUN. The peers exchange encrypted connection candidates through Signal and then establish a direct WireGuard tunnel."
+    />
+  )
+}
+```
+
+Include the title in the image itself, because the page doesn't show it separately. `description` is the alt text, so explain what the diagram shows. For simpler drawings, build an SVG from `Diagram`, `Node` and `Edge` instead, as `src/components/diagrams/Examples.jsx` does.
+
 ### Button Component
 
 Creates styled buttons with multiple variants:
@@ -252,22 +304,23 @@ import {Badge} from "@/components/mdx"
 #### Code Blocks
 Code syntax highlighting (automatically available):
 
-```mdx
-\`\`\`bash
+````mdx
+```bash
 npm install
 npm run dev
-\`\`\`
-
-// Or use code groups for multiple languages
-<CodeGroup>
-  ```bash title="Installation"
-  npm install
-  ```
-  ```yarn title="Installation"
-  yarn install
-  ```
-</CodeGroup>
 ```
+
+// Or show alternatives as tabs, with a title for each
+<CodeGroup>
+```bash {{ title: 'npm' }}
+npm install
+```
+
+```bash {{ title: 'yarn' }}
+yarn install
+```
+</CodeGroup>
+````
 
 ## Thank you
 
