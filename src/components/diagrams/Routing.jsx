@@ -181,6 +181,7 @@ export function NetworkResources() {
   return (
     <DiagramImage
       file="RoutingPeerPrivateNetwork.png"
+      lightFile="RoutingPeerPrivateNetwork-light.png"
       title="Resource access policies"
       description="Peers reach a private network through a routing peer over WireGuard. Policies allow database traffic on TCP 5432, web traffic on TCP 443, and RDP on TCP or UDP 3389. No policy allows access to the printer."
     />
@@ -191,6 +192,7 @@ export function ExitNode() {
   return (
     <DiagramImage
       file="ExitNodeFlow.png"
+      lightFile="ExitNodeFlow-light.png"
       height={3880}
       title="Exit node traffic flow"
       description="NetBird Management sends the Remote Worker, a member of the Remote Workers group, a default route 0.0.0.0/0 because the policy US Egress Access allows it. The Remote Worker sends all internet traffic to the exit node US Egress, whose primary peer is us-central-egress-01 with metric 100. The traffic leaves for the internet with the exit node's public IP. If the primary is unavailable, traffic goes through us-central-egress-02, metric 200, the failover peer."
@@ -202,6 +204,7 @@ export function RoutingPeer() {
   return (
     <DiagramImage
       file="RoutingPeerThroughOrTo.png"
+      lightFile="RoutingPeerThroughOrTo-light.png"
       title="Traffic to and through a routing peer"
       description="A network resource policy in the forward chain allows TCP 443 through the routing peer to a web app. A separate peer-to-peer policy in the input chain allows SSH on TCP 22 to the routing peer itself."
     />
@@ -212,6 +215,7 @@ export function Dns() {
   return (
     <DiagramImage
       file="DnsQueryRouting.png"
+      lightFile="DnsQueryRouting-light.png"
       title="How peers route DNS queries"
       description="Management assigns overlay IPs and distributes DNS settings by group. The peer’s local resolver sends matching domains to internal or cloud nameservers and other queries to the primary nameserver."
     />
@@ -222,6 +226,7 @@ export function DnsResolution() {
   return (
     <DiagramImage
       file="DnsInternalNameResolution.png"
+      lightFile="DnsInternalNameResolution-light.png"
       title="Who resolves the internal name?"
       description="For a domain resource, the client asks the routing peer’s DNS forwarder on port 22054 to resolve the name. With a match domain, the client queries the internal nameserver on port 53 through the routing peer."
     />
