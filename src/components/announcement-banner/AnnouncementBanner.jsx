@@ -31,18 +31,19 @@ function AnnouncementItem({ announcement, onClose }) {
       ref={bannerRef}
       className="fixed inset-x-0 top-0 z-50 flex min-h-11 items-center justify-center border-b border-[var(--rule-strong)] bg-[var(--raised)] px-4 py-2 text-sm text-[var(--ink)]"
     >
-      <div className="pr-8 leading-relaxed md:flex md:items-center md:gap-1 md:leading-snug">
+      <div className="pr-12 leading-relaxed md:flex md:items-center md:gap-1 md:leading-snug">
         {announcement.tag ? (
           <span className="mono-label mr-2 inline-block whitespace-nowrap bg-netbird px-2 py-0.5 text-black">
             {announcement.tag}
           </span>
         ) : null}
-        <span className="mr-2">{announcement.text}</span>
+        <span className="mr-2 md:min-w-0">{announcement.text}</span>
+        {/* The link and its arrow wrap as one unit, never word by word. */}
         {announcement.link ? (
           <Link
             href={announcementLink}
             target={announcement.isExternal ? '_blank' : undefined}
-            className="inline-flex items-center gap-1 underline underline-offset-4"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap underline underline-offset-4"
             title={announcement.linkAlt}
           >
             {announcement.linkText}
