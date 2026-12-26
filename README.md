@@ -208,7 +208,7 @@ To add one, export a 7680×4320 PNG to `public/docs-static/img/diagrams/` and wr
 export function Signal() {
   return (
     <DiagramImage
-      file="SignalNew.png"
+      file="SignalAndStun.png"
       title="Signal and STUN"
       description="Each peer discovers its public IP address and port through STUN. The peers exchange encrypted connection candidates through Signal and then establish a direct WireGuard tunnel."
     />

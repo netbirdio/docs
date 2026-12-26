@@ -136,7 +136,7 @@ export function AgentGateway() {
 export function PeerEvents() {
   return (
     <DiagramImage
-      file="TrafficP2PNew.png"
+      file="TrafficEventsPeerToPeer.png"
       title="Peer-to-peer traffic events"
       description="Alice requests a connection to the CRM on TCP 443. Alice reports the request to the flow receiver. The CRM peer reports whether it received or blocked the connection."
     />
@@ -146,7 +146,7 @@ export function PeerEvents() {
 export function RoutedEvents() {
   return (
     <DiagramImage
-      file="TrafficRoutedNew.png"
+      file="TrafficEventsRouted.png"
       title="Routed traffic events"
       description="Alice requests a connection to a CRM resource on TCP 443. Alice reports the request to the flow receiver. The routing peer reports whether it forwarded or blocked the connection."
     />
@@ -156,7 +156,7 @@ export function RoutedEvents() {
 export function DirectUpstream() {
   return (
     <DiagramImage
-      file="ReverseProxyDirectNew.png"
+      file="ReverseProxyDirectUpstream.png"
       title="Reverse proxy with a direct upstream"
       description="The device reaches a private proxy over WireGuard. The proxy checks group membership, denies unauthorized requests with HTTP 403, and forwards authorized requests directly over the host network to the service."
     />
@@ -166,7 +166,7 @@ export function DirectUpstream() {
 export function ReverseProxy() {
   return (
     <DiagramImage
-      file="ReverseProxyNew.png"
+      file="ReverseProxy.png"
       title="Reverse proxy traffic flow"
       description="The user connects over HTTPS to the proxy. It terminates TLS, checks authentication with Management, and uses a WireGuard tunnel to reach a peer or a routing peer in front of a network resource."
     />
@@ -176,7 +176,7 @@ export function ReverseProxy() {
 export function ServiceOptions() {
   return (
     <DiagramImage
-      file="ReverseProxyOptionsNew.png"
+      file="ReverseProxyServiceOptions.png"
       title="Per-service proxy settings"
       description="HTTP settings control the forwarded Host header and rewrite redirects on responses. Layer 4 settings let TCP and TLS backends receive the client IP and set a timeout for idle UDP sessions."
     />
@@ -186,7 +186,7 @@ export function ServiceOptions() {
 export function HighAvailability() {
   return (
     <DiagramImage
-      file="HighAvailabilityNew.png"
+      file="HighAvailability.png"
       title="High availability"
       description="Peers connect to individual relays directly and reach the Management and Signal pools through load balancers. Management replicas share PostgreSQL and Redis. Both pools connect to a three-node NATS cluster with JetStream."
     />
