@@ -9,6 +9,9 @@ function AnnouncementItem({ announcement, onClose }) {
   const announcementLink = useCustomQueryURL(announcement.link || '')
   const bannerRef = useRef(null)
   const { setBannerHeight } = useAnnouncements()
+  // The last word stays with the arrow, so the arrow never wraps on its own.
+  const linkWords = String(announcement.linkText || '').trim().split(/\s+/)
+  const lastLinkWord = linkWords.pop()
 
   useLayoutEffect(() => {
     const banner = bannerRef.current
@@ -31,23 +34,31 @@ function AnnouncementItem({ announcement, onClose }) {
       ref={bannerRef}
       className="fixed inset-x-0 top-0 z-50 flex min-h-11 items-center justify-center border-b border-[var(--rule-strong)] bg-[var(--raised)] px-4 py-2 text-sm text-[var(--ink)]"
     >
-      <div className="pr-12 leading-relaxed md:flex md:items-center md:gap-1 md:leading-snug">
+      <div className="min-w-0 max-w-full pr-12 leading-relaxed md:flex md:items-center md:gap-1 md:leading-snug">
         {announcement.tag ? (
           <span className="mono-label mr-2 inline-block whitespace-nowrap bg-netbird px-2 py-0.5 text-black">
             {announcement.tag}
           </span>
         ) : null}
-        <span className="mr-2 md:min-w-0">{announcement.text}</span>
-        {/* The link and its arrow wrap as one unit, never word by word. */}
+        {/* In the desktop row the text wraps first, so a link that fits stays on
+            one line; a link too long for the banner wraps between words. */}
+        <span className="mr-2 md:shrink-[100]">{announcement.text}</span>
         {announcement.link ? (
           <Link
             href={announcementLink}
             target={announcement.isExternal ? '_blank' : undefined}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap underline underline-offset-4"
+            className="inline-block max-w-full break-words underline underline-offset-4"
             title={announcement.linkAlt}
           >
-            {announcement.linkText}
-            <DocIcon name="arrow" size={15} />
+            {linkWords.length ? `${linkWords.join(' ')} ` : null}
+            <span className="whitespace-nowrap">
+              {lastLinkWord}
+              <DocIcon
+                name="arrow"
+                size={15}
+                className="ml-1 inline-block align-[-0.2em]"
+              />
+            </span>
           </Link>
         ) : null}
       </div>
