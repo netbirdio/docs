@@ -68,77 +68,99 @@ const tables = [
   ['name_server_groups', 'account_id'],
 ]
 
+// Selected core tables from the Management models (NetBird v0.86.0), not the
+// complete schema. Solid edges are associations declared in the Go models;
+// the dashed peers edge has no declared association. Neither style claims
+// that SQLite enforces a foreign key at runtime.
 export function Schema() {
   return (
-    <>
-      <Diagram
-        title="SQLite table relationships"
-        height={512}
-        width={880}
-        description="The account ID links peers, users, policies, routes, groups, setup keys, posture checks and nameserver groups to accounts. Tokens belong to users and rules belong to policies. Installations are independent."
-      >
+    <Diagram
+      title="SQLite core tables (selected)"
+      height={560}
+      width={880}
+      description="Selected core tables, not the complete schema. The account ID links peers, users, policies, routes, groups, setup keys, posture checks and nameserver groups to accounts. Tokens belong to users and rules belong to policies. Group membership is stored in group_peers, one row per group and peer: the link from groups is an association declared in the models, and the link from peers is conceptual, with no association declared. Installations are independent."
+    >
+      <Node
+        x={440}
+        y={56}
+        width={182}
+        title="accounts"
+        icon="database"
+        detail="id"
+        accent
+      />
+      <Edge
+        d="M440 86V119H128V161M440 119H752V161M336 119V161M544 119V161"
+        arrow="none"
+        accent
+      />
+      <Edge
+        d="M128 119H19V473H128V447M752 119H861V473H752V447M128 473H336V447M752 473H544V447"
+        arrow="none"
+        accent
+      />
+      {tables.map(([name, key], index) => (
         <Node
-          x={440}
-          y={56}
-          width={182}
-          title="accounts"
-          icon="database"
-          detail="id"
-          accent
-        />
-        <Edge
-          d="M440 86V119H128V161M440 119H752V161M336 119V161M544 119V161"
-          arrow="none"
-          accent
-        />
-        <Edge
-          d="M128 119H19V413H128V387M752 119H861V413H752V387M128 413H336V387M752 413H544V387"
-          arrow="none"
-          accent
-        />
-        {tables.map(([name, key], index) => (
-          <Node
-            key={name}
-            x={128 + (index % 4) * 208}
-            y={index < 4 ? 191 : 357}
-            width={190}
-            title={name}
-            detail={key}
-          />
-        ))}
-        <Edge d="M336 221V244H235V261" />
-        <Edge d="M544 221V244H645V261" />
-        <Node
-          x={235}
-          y={285}
-          width={204}
-          height={48}
-          title="personal_access_tokens"
-          detail="user_id"
-        />
-        <Node
-          x={645}
-          y={285}
-          width={204}
-          height={48}
-          title="policy_rules"
-          detail="policy_id"
-        />
-        <Node
-          x={440}
-          y={455}
+          key={name}
+          x={128 + (index % 4) * 208}
+          y={index < 4 ? 191 : 417}
           width={190}
-          height={50}
-          title="installations"
-          detail="id"
+          title={name}
+          detail={key}
         />
-      </Diagram>
-      <p>
-        <a href="/docs-static/img/selfhosted/sqlite-erd.png">
-          View all table columns and data types
-        </a>
-      </p>
-    </>
+      ))}
+      <Edge d="M336 221V280" />
+      <Edge d="M544 221V250H645V280" />
+      <Node
+        x={336}
+        y={304}
+        width={204}
+        height={48}
+        title="personal_access_tokens"
+        detail="user_id"
+      />
+      <Node
+        x={645}
+        y={304}
+        width={204}
+        height={48}
+        title="policy_rules"
+        detail="policy_id"
+      />
+      {/* groups.GroupPeers declares the association; peers declares none. */}
+      <Edge d="M128 387V326" />
+      <Edge d="M128 221V282" dashed />
+      <Label x={138} y={252} size={12} mono quiet anchor="start">
+        peer_id
+      </Label>
+      <Label x={138} y={357} size={12} mono quiet anchor="start">
+        group_id
+      </Label>
+      <Node
+        x={128}
+        y={304}
+        width={172}
+        height={44}
+        title="group_peers"
+        detail="group_id, peer_id"
+      />
+      <Node
+        x={440}
+        y={515}
+        width={190}
+        height={50}
+        title="installations"
+        detail="id"
+      />
+      <Edge d="M40 515H80" arrow="none" />
+      <Label x={92} y={515} size={13} quiet anchor="start">
+        Association declared in the models
+      </Label>
+      <Edge d="M560 515H590" arrow="none" dashed />
+      <Label x={600} y={515} size={13} quiet anchor="start">
+        Conceptual link, no association declared
+      </Label>
+    </Diagram>
   )
 }
 
