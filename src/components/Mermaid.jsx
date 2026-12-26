@@ -15,36 +15,41 @@ function loadMermaid() {
 function diagramConfig() {
   const theme = getComputedStyle(document.documentElement)
   const color = (token) => theme.getPropertyValue(token).trim()
+  // Monochrome, like the image diagrams: mono labels, neutral boxes and
+  // quiet connectors. Mermaid measures labels in this font, so the CSS in
+  // Mermaid.module.css must use the same family.
+  const mono = color('--mono')
   return {
     startOnLoad: false,
     securityLevel: 'strict',
     theme: 'base',
-    fontFamily: color('--sans'),
+    fontFamily: mono,
     themeVariables: {
       darkMode: theme.colorScheme === 'dark',
+      fontFamily: mono,
       background: color('--ground'),
-      primaryColor: color('--raised'),
+      primaryColor: color('--ground'),
       primaryTextColor: color('--ink'),
       primaryBorderColor: color('--quiet'),
       secondaryColor: color('--ground'),
       tertiaryColor: color('--ground'),
-      lineColor: color('--accent'),
+      lineColor: color('--quiet'),
       textColor: color('--ink'),
       clusterBkg: color('--ground'),
       clusterBorder: color('--rule-strong'),
       edgeLabelBackground: color('--ground'),
-      noteBkgColor: color('--raised'),
+      noteBkgColor: color('--ground'),
       noteTextColor: color('--ink'),
-      noteBorderColor: color('--accent'),
+      noteBorderColor: color('--quiet'),
     },
     // Mermaid measures temporary boxes immediately. Even a very short
     // transition can leave those boxes at their initial size.
     themeCSS: `
       * { transition: none !important; }
-      .nodeLabel { font-size: 16px; }
-      .cluster-label .nodeLabel { font-size: 14px; font-weight: 500; }
+      .nodeLabel { font-size: 15px; }
+      .cluster-label .nodeLabel { font-size: 13px; font-weight: 500; }
       .cluster-label .nodeLabel p { padding-inline: 9px; }
-      .edgeLabel { font-size: 14px; }
+      .edgeLabel { font-size: 13px; }
     `,
     flowchart: {
       padding: 17,
@@ -60,8 +65,11 @@ function diagramConfig() {
       wrapPadding: 16,
       diagramMarginX: 12,
       wrap: true,
-      messageFontSize: 14,
-      noteFontSize: 14,
+      actorFontFamily: mono,
+      messageFontFamily: mono,
+      noteFontFamily: mono,
+      messageFontSize: 13,
+      noteFontSize: 13,
     },
   }
 }
