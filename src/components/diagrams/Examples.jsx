@@ -1,4 +1,4 @@
-import { Diagram, Edge, Icon, Label, Node, Zone } from './Diagram'
+import { Diagram, Edge, Icon, Label, Node, Zone, boxStyle } from './Diagram'
 
 export function KeyExchange() {
   return (
@@ -114,7 +114,7 @@ export function Schema() {
       <Node
         x={336}
         y={304}
-        width={204}
+        width={216}
         height={48}
         title="personal_access_tokens"
         detail="user_id"
@@ -153,11 +153,11 @@ export function Schema() {
         detail="id"
       />
       <Edge d="M40 515H80" arrow="none" />
-      <Label x={92} y={515} size={13} quiet anchor="start">
+      <Label x={92} y={515} size={13} quiet anchor="start" sans>
         Association declared in the models
       </Label>
       <Edge d="M560 515H590" arrow="none" dashed />
-      <Label x={600} y={515} size={13} quiet anchor="start">
+      <Label x={600} y={515} size={13} quiet anchor="start" sans>
         Conceptual link, no association declared
       </Label>
     </Diagram>
@@ -207,14 +207,13 @@ export function EdgeClusters() {
               y={y - 36}
               width={282}
               height={72}
-              fill="var(--raised)"
-              stroke="var(--quiet)"
+              {...boxStyle()}
             />
             <Icon name="server" x={x - 110} y={y - 12} size={18} />
-            <Label x={x - 92} y={y - 12} anchor="start" size={16}>
+            <Label x={x - 92} y={y - 12} anchor="start" size={14}>
               {location}
             </Label>
-            <Label x={x} y={y + 14} size={12} mono quiet>
+            <Label x={x} y={y + 14} size={11} quiet>
               {host}-cluster.netbird.cloud
             </Label>
           </g>

@@ -20,16 +20,16 @@ function AgentControlPlane({ gateway = false }) {
         detail={gateway ? 'Okta · Google · Entra' : 'Okta, Google, Entra, OIDC'}
       />
       <Icon x={453} y={78} name="settings" size={22} />
-      <Label x={475} y={78} size={17} anchor="start">
+      <Label x={475} y={78} size={17} anchor="start" sans>
         Netbird management
       </Label>
-      <Label x={579} y={112} size={14} quiet>
+      <Label x={579} y={112} size={14} quiet sans>
         Providers · Policies · Limits · Usage · Logs
       </Label>
-      <Label x={365} y={65} size={14}>
+      <Label x={365} y={65} size={12}>
         Sync identities
       </Label>
-      <Label x={365} y={101} size={14}>
+      <Label x={365} y={101} size={12}>
         and groups
       </Label>
       <Label x={104} y={170} plate>
@@ -101,7 +101,7 @@ export function AgentGateway() {
       <Label x={504} y={276} size={14} accent>
         HTTPS
       </Label>
-      <Label x={504} y={314} size={13} quiet>
+      <Label x={504} y={314} size={13} quiet sans>
         Key + identity
       </Label>
       <Node

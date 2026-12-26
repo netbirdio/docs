@@ -1,4 +1,4 @@
-import { Diagram, Edge, Icon, Label, Node, Zone } from './Diagram'
+import { Diagram, Edge, Icon, Label, Node, Zone, boxStyle } from './Diagram'
 import { DiagramImage } from './DiagramImage'
 
 // The same peer has an address on each side of the tunnel.
@@ -10,12 +10,10 @@ function Gateway({ x, y, overlay = '100.64.x.x', lan = '192.168.x.x' }) {
         y={-44}
         width={164}
         height={88}
-        fill="var(--raised)"
-        stroke="var(--accent)"
-        strokeWidth={1.25}
+        {...boxStyle(true)}
       />
       <Icon x={-59} y={-22} name="router" size={21} accent />
-      <Label x={-38} y={-22} anchor="start" size={16} fontWeight={500}>
+      <Label x={-38} y={-22} anchor="start" size={14}>
         Routing peer
       </Label>
       <Label x={-38} y={3} anchor="start" size={13} mono>
@@ -39,7 +37,7 @@ function PacketPath({ y, enabled }) {
         height={190}
         title={enabled ? 'Masquerade on' : 'Masquerade off'}
       />
-      <Label x={716} y={21} anchor="end" quiet>
+      <Label x={716} y={21} anchor="end" quiet sans>
         {enabled
           ? 'The routing peer replaces the source IP.'
           : 'The client keeps its source IP.'}
@@ -83,7 +81,7 @@ function PacketPath({ y, enabled }) {
       <Label x={499} y={129} size={12} mono quiet>
         dst {source}
       </Label>
-      <Label x={380} y={165}>
+      <Label x={380} y={165} sans>
         {enabled
           ? 'The LAN device can reply directly to 192.168.0.1.'
           : 'On the default gateway, add a return route to 100.64.0.92 via 192.168.0.1.'}
@@ -132,7 +130,7 @@ function OverlayPeers({ end }) {
 
 function Availability({ x }) {
   return (
-    <Label x={x} y={418} quiet>
+    <Label x={x} y={418} quiet sans>
       Add a second routing peer for high availability.
     </Label>
   )
@@ -282,7 +280,7 @@ export function Kubernetes() {
         detail="nginx"
         accent
       />
-      <Label x={380} y={364} quiet>
+      <Label x={380} y={364} quiet sans>
         If a pod or node fails, the client switches to a healthy routing peer.
       </Label>
     </Diagram>

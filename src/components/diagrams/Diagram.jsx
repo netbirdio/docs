@@ -3,6 +3,21 @@ import { DiagramFrame } from './DiagramFrame'
 
 const markerContext = createContext('')
 
+// Monochrome, like the image diagrams: grey connectors, and ink for the
+// connectors and boxes a diagram emphasizes. Orange is kept for the icon of an
+// emphasized box, the way the images keep it for the brand mark.
+const tone = { accent: 'var(--ink)', quiet: 'var(--quiet)' }
+const outline = 'color-mix(in srgb, var(--ink) 82%, var(--ground))'
+
+// Box styling for diagrams that draw their own boxes, to match Node.
+export function boxStyle(accent) {
+  return {
+    fill: 'var(--ground)',
+    stroke: accent ? 'var(--ink)' : outline,
+    strokeWidth: accent ? 2 : 1.25,
+  }
+}
+
 // Coordinates are in viewBox units. Nodes and labels are placed by their
 // centers, so paths attach at x ± width/2 or y ± height/2.
 export function Diagram({ title, description, width = 760, height, children }) {
@@ -36,12 +51,7 @@ export function Diagram({ title, description, width = 760, height, children }) {
                 >
                   <path d="M8 5H14" stroke="var(--ground)" strokeWidth="3" />
                   {color !== 'gap' && (
-                    <path
-                      d="M2 1 8 5 2 9"
-                      stroke={`var(--${color})`}
-                      fill="none"
-                      strokeWidth="1.5"
-                    />
+                    <path d="M3 1.5 10 5 3 8.5Z" fill={tone[color]} />
                   )}
                 </marker>
               ))}
@@ -63,8 +73,8 @@ export function Edge({ d, arrow = 'end', accent, dashed, branch, ...props }) {
   return (
     <path
       d={d}
-      stroke={`var(--${color})`}
-      strokeWidth={accent ? 1.8 : 1.4}
+      stroke={tone[color]}
+      strokeWidth={accent ? 1.6 : 1.3}
       strokeDasharray={dashed ? '5 5' : undefined}
       fill="none"
       markerStart={
@@ -84,7 +94,8 @@ export function Label({
   x,
   y,
   size = 15,
-  mono,
+  mono, // Mono is the default; kept so it is not passed to <text>.
+  sans,
   quiet,
   accent,
   plate,
@@ -99,8 +110,9 @@ export function Label({
       textAnchor={anchor}
       dominantBaseline="central"
       fontSize={size}
-      fontFamily={mono ? 'var(--mono)' : 'var(--sans)'}
-      fill={accent ? 'var(--accent)' : quiet ? 'var(--quiet)' : 'var(--ink)'}
+      fontFamily={sans ? 'var(--sans)' : 'var(--mono)'}
+      fill={quiet ? 'var(--quiet)' : 'var(--ink)'}
+      fontWeight={accent ? 500 : undefined}
       paintOrder="stroke"
       stroke={plate ? 'var(--ground)' : 'none'}
       strokeWidth={plate ? 9 : 0}
@@ -121,10 +133,8 @@ export function Zone({ x, y, width, height, title }) {
         width={width}
         height={height}
         fill="var(--ground)"
-        fillOpacity=".72"
-        stroke="var(--quiet)"
-        strokeOpacity=".58"
-        strokeDasharray="4 5"
+        stroke="var(--rule-strong)"
+        strokeWidth="1"
       />
       {title && (
         <Label
@@ -152,7 +162,7 @@ export function Node({
   detail,
   icon,
   accent,
-  mono,
+  sans,
 }) {
   const left = x - width / 2
   const textX = icon ? left + 44 : x
@@ -164,13 +174,7 @@ export function Node({
         y={y - height / 2}
         width={width}
         height={height}
-        stroke={
-          accent
-            ? 'var(--accent)'
-            : 'color-mix(in srgb, var(--quiet) 54%, var(--rule-strong))'
-        }
-        fill="var(--raised)"
-        strokeWidth="1.25"
+        {...boxStyle(accent)}
       />
       {icon && (
         <Icon x={left + 23} y={y} name={icon} size={21} accent={accent} />
@@ -179,14 +183,13 @@ export function Node({
         x={textX}
         y={detail ? y - 10 : y}
         anchor={anchor}
-        size={16}
-        mono={mono}
-        fontWeight="500"
+        size={14}
+        sans={sans}
       >
         {title}
       </Label>
       {detail && (
-        <Label x={textX} y={y + 11} anchor={anchor} mono size={13} quiet>
+        <Label x={textX} y={y + 11} anchor={anchor} size={12} quiet>
           {detail}
         </Label>
       )}
