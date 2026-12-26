@@ -52,12 +52,6 @@ Documentation pages are MDX files in `src/pages/` using the Next.js Pages Router
 - Import components as needed: `import {Note} from "@/components/mdx"`
 - Images go in `public/docs-static/img/<section>/` and are referenced as `/docs-static/img/<section>/filename.png`
 
-### Brand Spelling
-The site shows the product name as "Netbird", so type it that way in new text. At build time, `rehypeBrandName` in `mdx/rehype.mjs` converts any remaining "NetBird" in page text, headings, and image alt text.
-- The build doesn't convert `description` exports, component props, sidebar titles, React components, or text inside diagrams, so "NetBird" there reaches readers.
-- Put names that must match the product (dashboard labels, notifications, file paths) in inline code, which is never converted. The few plain-text exceptions, such as "NetBird-Only", live in `mdx/brand.mjs`.
-- Don't respell "NetBird" in existing headings. Anchors come from the source text (`#net-bird-...`), so respelling breaks links to that section.
-
 ### Navigation
 Two sidebar files, both must be kept in sync when adding or moving pages:
 - `src/components/NavigationDocs.jsx` — `docsNavigation` array for the main docs sidebar (everything outside `src/pages/ipa/`).

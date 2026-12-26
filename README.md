@@ -1,6 +1,6 @@
-# The Netbird documentation
+# The NetBird documentation
 
-This repository contains assets required to build the [documentation website for Netbird](https://docs.netbird.io/). It is built using [Next.js](https://nextjs.org/) with MDX support, a modern React framework for building static and dynamic websites.
+This repository contains assets required to build the [documentation website for NetBird](https://docs.netbird.io/). It is built using [Next.js](https://nextjs.org/) with MDX support, a modern React framework for building static and dynamic websites.
 
 We're glad that you want to contribute!
 
@@ -9,7 +9,7 @@ We're glad that you want to contribute!
 
 ## Reporting bugs and requesting features
 
-Netbird uses a discussion-first workflow across all its repositories. Bug reports and
+NetBird uses a discussion-first workflow across all its repositories. Bug reports and
 feature requests for the docs start in
 [netbird Discussions](https://github.com/netbirdio/netbird/discussions), not as issues here.
 
@@ -50,32 +50,15 @@ This command starts a local development server and opens up a browser window. Mo
 
 You can click the **Fork** button in the upper-right area of the screen to create a copy of this repository in your GitHub account. This copy is called a _fork_. Make any changes you want in your fork, and when you are ready to send those changes to us, go to your fork and create a new pull request to let us know about it.
 
-Once your pull request is created, a Netbird reviewer will take responsibility for providing clear, actionable feedback. As the owner of the pull request, **it is your responsibility to modify your pull request to address the feedback that has been provided to you by the Netbird reviewer.**
+Once your pull request is created, a NetBird reviewer will take responsibility for providing clear, actionable feedback. As the owner of the pull request, **it is your responsibility to modify your pull request to address the feedback that has been provided to you by the NetBird reviewer.**
 
-Also, note that you may end up having more than one Netbird reviewer provide you feedback or you may end up getting feedback from a Netbird reviewer that is different than the one initially assigned to provide you feedback.
+Also, note that you may end up having more than one NetBird reviewer provide you feedback or you may end up getting feedback from a NetBird reviewer that is different than the one initially assigned to provide you feedback.
 
-Furthermore, in some cases, one of your reviewers might ask for a technical review from a Netbird author when needed. Reviewers will do their best to provide feedback in a timely fashion but response time can vary based on circumstances.
-
-### Spelling the product name
-
-The site shows the product name as "Netbird", so type it that way. The build converts any remaining "NetBird" in page text, headings and image alt text, but not in these places:
-
-- `description` exports
-- Component props, such as tile names and descriptions
-- Sidebar titles in `src/components/NavigationDocs.jsx` and `src/components/NavigationAPI.jsx`
-- Text inside diagrams
-
-Put names that have to match the product in inline code, such as dashboard labels, notifications and file paths. Code always keeps the spelling you type:
-
-```mdx
-Select `NetBird SSH` as the protocol.
-```
-
-Don't respell "NetBird" in an existing heading. Section links come from the spelling in the file (`#net-bird-client-setup`), so changing it breaks links to that section.
+Furthermore, in some cases, one of your reviewers might ask for a technical review from a NetBird author when needed. Reviewers will do their best to provide feedback in a timely fashion but response time can vary based on circumstances.
 
 ## Code of conduct
 
-Participation in the Netbird community is governed by the [Netbird Code of Conduct](https://github.com/netbirdio/netbird/blob/main/CODE_OF_CONDUCT.md).
+Participation in the NetBird community is governed by the [NetBird Code of Conduct](https://github.com/netbirdio/netbird/blob/main/CODE_OF_CONDUCT.md).
 
 ## Components and Use
 
@@ -92,7 +75,7 @@ Displays informational content with an orange theme:
 import {Note} from "@/components/mdx"
 
 <Note>
-    Netbird is an **[open-source](https://github.com/netbirdio/netbird)** project and can be self-hosted.
+    NetBird is an **[open-source](https://github.com/netbirdio/netbird)** project and can be self-hosted.
     See a comparison between the self-hosted and cloud-hosted versions [here](/selfhosted/self-hosted-vs-cloud-netbird).
 </Note>
 ```
@@ -127,18 +110,18 @@ Displays a grid of clickable cards with hover effects. Perfect for listing relat
 import {Tiles} from "@/components/Tiles"
 
 <Tiles 
-  title="About Netbird" 
+  title="About NetBird" 
   id="about-netbird" 
   items={[
     {
       href: '/about-netbird/how-netbird-works',
-      name: 'How Netbird Works',
-      description: 'Learn about Netbird concepts, architecture, protocols, and how it creates secure networks.',
+      name: 'How NetBird Works',
+      description: 'Learn about NetBird concepts, architecture, protocols, and how it creates secure networks.',
     },
     {
       href: '/about-netbird/netbird-vs-traditional-vpn',
-      name: 'Netbird vs. Traditional VPN',
-      description: 'Discover how Netbird compares to traditional VPNs and understand the advantages of Zero Trust networking.',
+      name: 'NetBird vs. Traditional VPN',
+      description: 'Discover how NetBird compares to traditional VPNs and understand the advantages of Zero Trust networking.',
     },
   ]} 
 />
@@ -341,4 +324,4 @@ yarn install
 
 ## Thank you
 
-Netbird thrives on community participation, and we appreciate your contributions to our website and our documentation!
+NetBird thrives on community participation, and we appreciate your contributions to our website and our documentation!

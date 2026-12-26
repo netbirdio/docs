@@ -1,13 +1,12 @@
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { mdxAnnotations } from 'mdx-annotations'
-import { visit, SKIP } from 'unist-util-visit'
+import { visit } from 'unist-util-visit'
 import rehypeMdxTitle from 'rehype-mdx-title'
 import shiki from 'shiki'
 import { toString } from 'mdast-util-to-string'
 import * as acorn from 'acorn'
 import { slugifyWithCounter } from '@sindresorhus/slugify'
-import { BRAND_NAME } from './brand.mjs'
 import { LAST_UPDATED_BY_ROUTE } from '../src/lib/last-updated-routes.mjs'
 
 const PAGES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/pages')
@@ -136,25 +135,6 @@ function rehypeSlugify() {
   }
 }
 
-// Apply the wordmark spelling after slug generation so existing deep links
-// stay valid. Leave commands, filenames, URLs, the dashboard's "NetBird-Only"
-// label and other literal values alone.
-function rehypeBrandName() {
-  const prose = (value) => value.replace(BRAND_NAME, 'Netbird')
-  return (tree) => {
-    visit(tree, (node) => {
-      const tag = node.tagName ?? node.name
-      if (['code', 'pre', 'kbd', 'samp', 'script', 'style'].includes(tag)) return SKIP
-      if (node.type === 'text') node.value = prose(node.value)
-      if (tag === 'img') {
-        const alt = node.attributes?.find((attr) => attr.name === 'alt')
-        if (typeof alt?.value === 'string') alt.value = prose(alt.value)
-        if (node.properties?.alt) node.properties.alt = prose(node.properties.alt)
-      }
-    })
-  }
-}
-
 function rehypeAddMDXExports(getExports) {
   return (tree) => {
     let exports = Object.entries(getExports(tree))
@@ -229,7 +209,6 @@ export const rehypePlugins = [
   rehypeParseCodeBlocks,
   rehypeShiki,
   rehypeSlugify,
-  rehypeBrandName,
   rehypeMdxTitle,
   rehypeInsertLastUpdated,
   [
