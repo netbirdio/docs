@@ -116,13 +116,17 @@ export function PageOutline({ items }) {
     }
   }, [items])
 
+  // Keep the current section in view. The aside is the outline's scroller,
+  // and its sticky heading covers the top of it.
   useEffect(() => {
     const active = list.current?.querySelector('[aria-current]')
-    if (!active) return
-    const bounds = list.current.getBoundingClientRect()
+    const scroller = list.current?.closest('.page-outline')
+    if (!active || !scroller) return
+    const top = list.current.previousElementSibling.getBoundingClientRect().bottom
+    const bottom = scroller.getBoundingClientRect().bottom
     const row = active.getBoundingClientRect()
-    if (row.top < bounds.top || row.bottom > bounds.bottom) {
-      list.current.scrollTop += row.top - bounds.top - bounds.height / 3
+    if (row.top < top || row.bottom > bottom) {
+      scroller.scrollTop += row.top - top - (bottom - top) / 3
     }
   }, [current])
 
