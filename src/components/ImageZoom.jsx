@@ -4,6 +4,8 @@ import { useRouter } from 'next/router'
 import Image from 'next/image'
 import { DocIcon } from '@/components/DocIcon'
 
+const ZOOM_SCALE = 0.8
+
 // Markdown screenshots and custom MDX <img> elements share the same viewer.
 export function ImageZoom() {
   const { pathname } = useRouter()
@@ -24,12 +26,13 @@ export function ImageZoom() {
       event.preventDefault()
       const { currentSrc, alt, naturalWidth, naturalHeight } =
         event.currentTarget
+      // Show the image at 80% of its natural size, matching the CSS caps
       if (naturalWidth)
         setImage({
           src: currentSrc,
           alt,
-          width: naturalWidth,
-          height: naturalHeight,
+          width: Math.round(naturalWidth * ZOOM_SCALE),
+          height: Math.round(naturalHeight * ZOOM_SCALE),
         })
     }
 

@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { DiagramFrame } from './DiagramFrame'
+import styles from './DiagramFrame.module.css'
 
 const directory = '/docs-static/img/diagrams/'
 
@@ -16,7 +17,6 @@ export function DiagramImage({
     <DiagramFrame
       title={title}
       description={description}
-      width={1024}
       embeddedTitle
     >
       {(expanded) => (
@@ -25,7 +25,7 @@ export function DiagramImage({
           alt={description}
           width={width}
           height={height}
-          className="block h-auto w-full"
+          className={expanded ? styles.fit : 'block h-auto w-full'}
           sizes="auto, (max-width: 900px) 100vw, 820px"
           unoptimized={expanded}
         />
