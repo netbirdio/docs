@@ -18,7 +18,7 @@ Changing the Signal server URL requires all clients to restart. After updating t
 - Public IP address
 - A domain name pointing to the server (e.g., `signal.example.com`)
 - Docker installed
-- Firewall ports open: **80/tcp** (Let's Encrypt HTTP challenge) and **443/tcp** (gRPC/WebSocket client communication)
+- Firewall port open: **443/tcp** (gRPC/WebSocket client communication, and Let's Encrypt TLS-ALPN-01 challenges when using automatic certificates)
 
 ## Create Signal Configuration
 
@@ -39,11 +39,13 @@ Create `signal.env` with your signal settings:
 
 ```bash
 NB_PORT=443
-NB_LOG_LEVEL=info
 
 # TLS via Let's Encrypt (automatic certificate provisioning)
 NB_LETSENCRYPT_DOMAIN=signal.example.com
+NB_LETSENCRYPT_DATA_DIR=/var/lib/netbird
 ```
+
+`NB_LETSENCRYPT_DATA_DIR=/var/lib/netbird` stores the Let's Encrypt certificate cache inside the mounted `signal_data` volume (`/var/lib/netbird/letsencrypt`) so it survives container recreation instead of being written to `/letsencrypt` in the ephemeral container filesystem.
 
 <Note>
 If [peer authentication](/selfhosted/maintenance/peer-authentication) is enabled on your main server, add `NB_PEER_AUTH_PUBLIC_KEYS` with Management's public key to this file before the signal server serves peers. Without it, the signal server ignores the credentials clients present and treats every client as unauthenticated.
@@ -57,9 +59,9 @@ services:
     image: netbirdio/signal:latest
     container_name: netbird-signal
     restart: unless-stopped
+    command: ["--log-file", "console", "--log-level", "info"]
     ports:
       - '443:443'
-      - '80:80'
     env_file:
       - signal.env
     volumes:
@@ -73,6 +75,8 @@ services:
 volumes:
   signal_data:
 ```
+
+Signal ignores `NB_LOG_LEVEL` and `NB_LOG_FILE`, so set logging options through `command` flags instead. The image entrypoint already runs `/go/bin/netbird-signal run`, so pass only flags in `command` without repeating `run`.
 
 ### Let's Encrypt challenge listener
 
@@ -100,10 +104,10 @@ The Management server has the same `--letsencrypt-listen-address` flag, with the
 
 ## Alternative: TLS with Existing Certificates
 
-If you have existing TLS certificates, replace the Let's Encrypt variable in `signal.env` with:
+If you have existing TLS certificates, replace the Let's Encrypt variables in `signal.env` with:
 
 ```bash
-# Replace the NB_LETSENCRYPT_DOMAIN line with:
+# Replace the NB_LETSENCRYPT_* lines with:
 NB_CERT_FILE=/certs/fullchain.pem
 NB_CERT_KEY=/certs/privkey.pem
 ```
