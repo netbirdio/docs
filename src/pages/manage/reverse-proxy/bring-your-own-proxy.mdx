@@ -35,13 +35,13 @@ NetBird recognises two cluster types, distinguished by the `type` field on the `
 | **Who can use it** | Every account on the management instance | Only the account that registered it |
 | **Apex domain** | Provided by the platform (e.g. `eu.proxy.netbird.io`); subdomains are minted per service | Provided by the account (e.g. `proxy.company.com`); the account owns the DNS |
 | **TLS** | Managed by the platform | Issued by the proxy you run (ACME by default, or your own certs) |
-| **Registration token** | Management-wide proxy token | Account-scoped proxy token (one per account) |
+| **Registration token** | Management-wide proxy token | Account-scoped proxy token |
 | **Geographic placement** | Wherever the platform runs proxies | Wherever you choose to run the container |
 | **Reserved across the instance** | Yes — no account cluster can register against the same apex | Yes — once registered, the apex is unavailable to other accounts and to shared proxies |
 | **Visible to other accounts** | Yes, as an available cluster in their service-creation flow | No — only the owning account sees it |
 | **Delete from dashboard** | Not allowed | Allowed (account owner only) |
 
-Both cluster types appear together on the **Clusters** page. The **Type** badge next to the cluster name marks each row as **shared** or **account**, the **Status** column shows whether at least one proxy in the cluster has heartbeated within the last two minutes, and the **Features** column lists the capabilities reported by the connected proxies:
+Both cluster types appear together on the **Clusters** page, which has **Cluster**, **Connected Proxies**, and **Features** columns. A status dot before the cluster name shows whether at least one proxy in the cluster has a recorded connected status and was last seen (registered or heartbeated) under two minutes ago, and **Connected Proxies** counts those proxies. An icon with a tooltip marks each row as shared or account, and the **Features** column lists the capabilities reported by the connected proxies:
 
 | Feature badge | Meaning |
 |---------------|---------|
@@ -62,8 +62,8 @@ A BYOP proxy is an instance of the same `netbirdio/reverse-proxy` Docker image u
 
 - Only services from your account are streamed to the proxy.
 - The cluster address (your `NB_PROXY_DOMAIN`) is reserved across the management instance: no other account, and no management-wide self-hosted proxy on the same management, can register a proxy on the same domain.
-- Revoking the token disconnects all proxies registered with it within roughly one heartbeat interval (~60 seconds).
-- Deleting a self-hosted proxy from the dashboard removes its database record and hides the cluster from the API and dashboard. A proxy process that is still running keeps its existing gRPC stream open until it is stopped or its token is revoked, but it will no longer appear in the cluster list.
+- Revoking the token disconnects all proxies registered with it from management within roughly one heartbeat interval (~60 seconds), but existing routes continue to work until the proxy stops. New SSO, password, and PIN sign-ins fail because Management checks the token on each request.
+- Deleting a self-hosted proxy from the dashboard removes its database record, but a running proxy — or a heartbeat already in flight when the containers stop — can re-create the cluster record. Follow [Manage clusters](#manage-clusters) to stop every proxy container, confirm the deletion stuck, and revoke the token only if no other cluster shares it.
 
 Once registered, your BYOP proxy:
 
@@ -187,7 +187,7 @@ Click **Finish Setup** to close the wizard.
 
 ### Step 5: Verify the proxy is connected
 
-Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a count of connected proxies and an **Online** badge. A non-zero connected count means at least one replica is alive and exchanging mappings with management.
+Back on the **Clusters** page, the new account cluster appears once the proxy registers, with a status dot before the cluster name and a **Connected Proxies** count. Both reflect recorded connected status with a last-seen time under two minutes: a replica that failed without a clean disconnect can remain counted for up to two minutes after its last heartbeat. To check the proxy's live management connection right now, query its `/healthz` probe below.
 
 <p>
     <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="Clusters page showing a connected account cluster with one proxy" className="imagewrapper-big"/>
@@ -201,7 +201,7 @@ docker run --rm --network "container:<proxy-container>" \
   http://127.0.0.1:8080/healthz
 ```
 
-Healthy output reports `management_connected: true` and `initial_sync_complete: true`. This command works without publishing the health port or installing curl in the proxy image.
+Healthy output returns HTTP `200` with `management_connected: true` and `initial_sync_complete: true` under `checks`. `management_connected` tracks the proxy's active gRPC mapping stream to management and drops to `false` (returning HTTP `503`) when the stream disconnects. `initial_sync_complete` becomes `true` once the first mapping sync finishes after startup and stays `true` for the rest of the process lifetime, so `/healthz` does not prove that a fresh mapping snapshot finished syncing after a reconnect. To confirm end-to-end routing, test a request to a service published on the cluster.
 
 To use the host's curl instead, add `-e NB_PROXY_HEALTH_ADDRESS=:8080 -p 127.0.0.1:8080:8080` when creating the proxy container. Then run `curl --fail --silent --show-error http://127.0.0.1:8080/healthz` on the Docker host. This publishes the probe only on the host's loopback address.
 
@@ -365,10 +365,10 @@ docker run -d \
 
 ### Manage clusters
 
-The **Clusters** page lists each cluster reachable from your account, its **Online** status, the count of currently connected proxies, and the feature flags (custom ports, subdomain requirement, CrowdSec, private) reported by its proxies. The same data is available via `GET /api/reverse-proxies/clusters` — each entry carries a `type` field (`"account"` for BYOP clusters you own, `"shared"` for platform-managed clusters). The **Delete** action is only available on account clusters. From the page you can:
+The **Clusters** page lists each cluster reachable from your account, its status dot, the **Connected Proxies** count, and the feature flags (custom ports, subdomain requirement, CrowdSec, private) reported by its proxies. The same data is available via `GET /api/reverse-proxies/clusters` — each entry carries `online`, `connected_proxies`, and a `type` field (`"account"` for BYOP clusters you own, `"shared"` for platform-managed clusters). The **Delete** action is only available on account clusters. From the page you can:
 
 - **Refresh** to pull fresh status.
-- **Delete** an account cluster — this removes the cluster's database record and hides it from the API and dashboard. The same is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`. Note that any proxy process still running with the cluster's token keeps its gRPC stream open until you stop it or revoke the token. To fully tear down an account cluster, delete it *and* either stop the proxy container or revoke its token.
+- **Delete** an account cluster. This removes the cluster's database record (the same action is exposed as `DELETE /api/reverse-proxies/clusters/{clusterAddress}`). If a proxy process is still running with the cluster's token, its next heartbeat re-creates the cluster within about a minute. To tear down an account cluster permanently, stop every proxy container in the cluster before deleting it, then click **Refresh** (or re-query `GET /api/reverse-proxies/clusters`) after a moment in case a heartbeat already in flight restored the record — repeat the deletion if it reappears. Revoke the token only if no other cluster uses it, since an account-scoped token isn't tied to one cluster.
 
 ### Manage tokens
 
@@ -384,7 +384,7 @@ curl -X DELETE <MANAGEMENT_URL>/api/reverse-proxies/proxy-tokens/<tokenId> \
   -H "Authorization: Token <PAT>"
 ```
 
-Within roughly one heartbeat interval (60 seconds) of a revoke, every proxy registered with that token loses its gRPC stream and its services stop being served. Restart the proxy with a new token to bring it back.
+Within roughly one heartbeat interval (60 seconds) of a revoke, every proxy registered with that token loses its gRPC stream to management, but keeps its existing routes until it stops. SSO, password, and PIN sign-ins fail once the token is revoked. Restart the proxy with a new token to reconnect it to management.
 
 ## Troubleshooting
 
