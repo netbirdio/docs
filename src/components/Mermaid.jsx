@@ -19,26 +19,29 @@ function diagramConfig() {
   // quiet connectors. Mermaid measures labels in this font, so the CSS in
   // Mermaid.module.css must use the same family.
   const mono = color('--mono')
+  const dark = theme.colorScheme === 'dark'
+  // The canvas color that DiagramFrame.module.css sets for each theme.
+  const ground = color(dark ? '--raised' : '--ground')
   return {
     startOnLoad: false,
     securityLevel: 'strict',
     theme: 'base',
     fontFamily: mono,
     themeVariables: {
-      darkMode: theme.colorScheme === 'dark',
+      darkMode: dark,
       fontFamily: mono,
-      background: color('--ground'),
-      primaryColor: color('--ground'),
+      background: ground,
+      primaryColor: ground,
       primaryTextColor: color('--ink'),
       primaryBorderColor: color('--quiet'),
-      secondaryColor: color('--ground'),
-      tertiaryColor: color('--ground'),
+      secondaryColor: ground,
+      tertiaryColor: ground,
       lineColor: color('--quiet'),
       textColor: color('--ink'),
-      clusterBkg: color('--ground'),
+      clusterBkg: ground,
       clusterBorder: color('--rule-strong'),
-      edgeLabelBackground: color('--ground'),
-      noteBkgColor: color('--ground'),
+      edgeLabelBackground: ground,
+      noteBkgColor: ground,
       noteTextColor: color('--ink'),
       noteBorderColor: color('--quiet'),
     },
