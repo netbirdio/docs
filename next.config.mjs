@@ -18,6 +18,16 @@ const withMDX = nextMDX({
 const nextConfig = {
     assetPrefix: undefined,
     reactStrictMode: true,
+    devIndicators: false,
+    // The proxy needs the original data URL prefix for client-side navigation.
+    webpack(config, { buildId, isServer, webpack }) {
+        if (isServer) {
+            config.plugins.push(new webpack.DefinePlugin({
+                'process.env.DOCS_BUILD_ID': JSON.stringify(buildId),
+            }))
+        }
+        return config
+    },
     pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
     redirects: async () => {
         return [
