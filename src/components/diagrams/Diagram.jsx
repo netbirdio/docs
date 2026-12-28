@@ -7,13 +7,15 @@ const markerContext = createContext('')
 // connectors and boxes a diagram emphasizes. Orange is kept for the icon of an
 // emphasized box, the way the images keep it for the brand mark.
 const tone = { accent: 'var(--ink)', quiet: 'var(--quiet)' }
-const outline = 'color-mix(in srgb, var(--ink) 82%, var(--ground))'
+// DiagramFrame.module.css sets --box on dark only.
+const outline =
+  'var(--box, color-mix(in srgb, var(--ink) 82%, var(--ground)))'
 
 // Box styling for diagrams that draw their own boxes, to match Node.
 export function boxStyle(accent) {
   return {
     fill: 'var(--ground)',
-    stroke: accent ? 'var(--ink)' : outline,
+    stroke: accent ? 'var(--box, var(--ink))' : outline,
     strokeWidth: accent ? 2 : 1.25,
   }
 }
