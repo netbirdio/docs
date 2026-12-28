@@ -63,10 +63,13 @@ Both support nested `links` arrays for sub-navigation.
 Custom components available in MDX files (see `README.md` for full usage examples):
 - Alert boxes: `<Note>`, `<Warning>`, `<Success>` (from `@/components/mdx`)
 - Layout: `<Row>`, `<Col>`, `<Tiles>` (from `@/components/Tiles`), `<CodeGroup>`
-- Media: `<YouTube videoId="...">` (from `@/components/YouTube`)
+- Media: `<YouTube videoId="...">` (from `@/components/YouTube`), with an optional 320×180 preview image at `public/docs-static/img/youtube/<videoId>.jpg`
 - UI: `<Button>` (from `@/components/Button`), `<Badge>`
 - API docs: `<Properties>`, `<Property>`
-- Diagrams: fenced ```mermaid code blocks render as Mermaid diagrams (via `src/components/Mermaid.jsx`)
+- Diagrams, which all open in an expandable frame:
+  - Fenced ```mermaid code blocks render as Mermaid diagrams (via `src/components/Mermaid.jsx`)
+  - Box-drawing text diagrams need a title on the fence, ```` ```{{ diagram: 'Title' }} ````, or they render as plain code blocks
+  - Components in `src/components/diagrams/` use `DiagramImage` (a 7680×4320 PNG in `public/docs-static/img/diagrams/`, with the title in the image) or the SVG helpers in `Diagram.jsx`
 
 ### API Documentation Generator
 - `generator/` - TypeScript generator that creates MDX pages from the NetBird OpenAPI spec
