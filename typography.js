@@ -81,7 +81,6 @@ module.exports = {
 
       'img, video, figure': {
         marginBlock: '1.75rem',
-        borderRadius: '6px',
       },
       'figure > *': { marginBlock: '0' },
       figcaption: {

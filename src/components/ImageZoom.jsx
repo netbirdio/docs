@@ -3,6 +3,7 @@ import { Dialog, DialogPanel } from '@headlessui/react'
 import { useRouter } from 'next/router'
 import Image from 'next/image'
 import { DocIcon } from '@/components/DocIcon'
+import { ZoomPan } from '@/components/ZoomPan'
 
 const ZOOM_SCALE = 0.8
 
@@ -72,11 +73,11 @@ export function ImageZoom() {
         >
           <DocIcon name="close" size={24} />
         </button>
-        <button
-          type="button"
-          onClick={close}
-          className="block"
-          aria-label="Zoom out"
+        {/* A mouse click on the image still closes it. Touch zooms and pans. */}
+        <ZoomPan
+          className="image-zoom-stage"
+          label={image.alt ? `Zoomable ${image.alt}` : 'Zoomable image'}
+          onMouseClick={close}
         >
           <Image
             {...image}
@@ -84,7 +85,7 @@ export function ImageZoom() {
             unoptimized
             className="image-zoom-content"
           />
-        </button>
+        </ZoomPan>
       </DialogPanel>
     </Dialog>
   )
