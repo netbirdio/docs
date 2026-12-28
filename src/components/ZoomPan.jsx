@@ -61,23 +61,37 @@ export function ZoomPan({ className, label, onMouseClick, children }) {
     const el = stage.current
     let pinch = null
     let lastTap = 0
+    // A tap is one finger that lifts without moving. Pans and pinches are not.
+    let tap = null
     const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     const middle = (a, b) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2]
 
     function start(event) {
-      if (event.touches.length !== 2) return
-      const [a, b] = event.touches
+      const { touches } = event
+      if (touches.length === 1) {
+        tap = { x: touches[0].clientX, y: touches[0].clientY }
+        return
+      }
+      tap = null
+      lastTap = 0
+      if (touches.length !== 2) return
+      const [a, b] = touches
       pinch = { distance: distance(a, b), scale: scale.current }
     }
     function move(event) {
+      const [a, b] = event.touches
+      if (tap && Math.hypot(a.clientX - tap.x, a.clientY - tap.y) > 10) {
+        tap = null
+        lastTap = 0
+      }
       if (!pinch || event.touches.length !== 2) return
       event.preventDefault()
-      const [a, b] = event.touches
       apply(pinch.scale * (distance(a, b) / pinch.distance), ...middle(a, b))
     }
     function end(event) {
       if (event.touches.length < 2) pinch = null
-      if (event.touches.length || event.changedTouches.length !== 1) return
+      if (!tap || event.touches.length) return
+      tap = null
       // Double tap toggles between fitted and zoomed in at the tapped point.
       const now = event.timeStamp
       if (now - lastTap < 300) {
@@ -86,6 +100,10 @@ export function ZoomPan({ className, label, onMouseClick, children }) {
         apply(scale.current > 1 ? 1 : 2.5, clientX, clientY)
         lastTap = 0
       } else lastTap = now
+    }
+    function cancel() {
+      pinch = tap = null
+      lastTap = 0
     }
     // Safari's own pinch gesture would zoom the page instead.
     const block = (event) => event.preventDefault()
@@ -96,12 +114,14 @@ export function ZoomPan({ className, label, onMouseClick, children }) {
     el.addEventListener('touchstart', start, { passive: true })
     el.addEventListener('touchmove', move, { passive: false })
     el.addEventListener('touchend', end, { passive: false })
+    el.addEventListener('touchcancel', cancel)
     el.addEventListener('gesturestart', block)
     window.addEventListener('resize', reset)
     return () => {
       el.removeEventListener('touchstart', start)
       el.removeEventListener('touchmove', move)
       el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', cancel)
       el.removeEventListener('gesturestart', block)
       window.removeEventListener('resize', reset)
     }
