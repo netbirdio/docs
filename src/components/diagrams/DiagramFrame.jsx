@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react'
 import { DocIcon } from '@/components/DocIcon'
+import { ZoomPan } from '@/components/ZoomPan'
 import styles from './DiagramFrame.module.css'
 
 export function DiagramFrame({
@@ -47,8 +48,10 @@ export function DiagramFrame({
       {open && (
         <Dialog open onClose={setOpen} className="image-zoom-overlay">
           <DialogPanel className={styles.panel}>
-            <div className={styles.bar}>
-              <DialogTitle>{title}</DialogTitle>
+            {/* No title bar: image diagrams carry their title, and the canvas
+                keeps the room. The title still names the dialog. */}
+            <DialogTitle className="sr-only">{title}</DialogTitle>
+            <div className={styles.tools}>
               {action}
               <button
                 type="button"
@@ -59,14 +62,9 @@ export function DiagramFrame({
                 <DocIcon name="close" size={22} />
               </button>
             </div>
-            <div
-              className={styles.canvas}
-              tabIndex={0}
-              role="region"
-              aria-label={`Expanded ${title}`}
-            >
+            <ZoomPan className={styles.canvas} label={`Expanded ${title}`}>
               <div style={{ minWidth: width }}>{children(true)}</div>
-            </div>
+            </ZoomPan>
           </DialogPanel>
         </Dialog>
       )}
