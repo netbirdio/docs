@@ -68,7 +68,7 @@ const tables = [
   ['name_server_groups', 'account_id'],
 ]
 
-// Selected core tables from the Management models (NetBird v0.86.0), not the
+// Selected core tables from the Management models (Netbird v0.86.0), not the
 // complete schema. Solid edges are associations declared in the Go models;
 // the dashed peers edge has no declared association. Neither style claims
 // that SQLite enforces a foreign key at runtime.

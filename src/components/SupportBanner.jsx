@@ -3,7 +3,7 @@ import { DocIcon } from '@/components/DocIcon'
 /**
  * Audience banner for the "Report bugs and issues" page. Two tones:
  * - "community": neutral, for everyone outside the managed Cloud.
- * - "support": orange/netbird accent, for paying NetBird Cloud customers.
+ * - "support": orange/netbird accent, for paying Netbird Cloud customers.
  *
  * @param {'community'|'support'} [tone='community']
  * @param {string} [id] - Optional id so the banner can be a scroll target

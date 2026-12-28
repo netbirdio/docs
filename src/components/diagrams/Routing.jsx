@@ -193,7 +193,7 @@ export function ExitNode() {
       lightFile="ExitNodeFlow-light.png"
       height={3880}
       title="Exit node traffic flow"
-      description="NetBird Management sends the Remote Worker, a member of the Remote Workers group, a default route 0.0.0.0/0 because the policy US Egress Access allows it. The Remote Worker sends all internet traffic to the exit node US Egress, whose primary peer is us-central-egress-01 with metric 100. The traffic leaves for the internet with the exit node's public IP. If the primary is unavailable, traffic goes through us-central-egress-02, metric 200, the failover peer."
+      description="Netbird Management sends the Remote Worker, a member of the Remote Workers group, a default route 0.0.0.0/0 because the policy US Egress Access allows it. The Remote Worker sends all internet traffic to the exit node US Egress, whose primary peer is us-central-egress-01 with metric 100. The traffic leaves for the internet with the exit node's public IP. If the primary is unavailable, traffic goes through us-central-egress-02, metric 200, the failover peer."
     />
   )
 }
