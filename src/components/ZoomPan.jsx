@@ -74,7 +74,15 @@ export function ZoomPan({ className, label, onMouseClick, children }) {
       }
       tap = null
       lastTap = 0
-      if (touches.length !== 2) return
+      pinchFrom(touches)
+    }
+    // A pinch measures from its own two fingers. Any other count drops it, and
+    // returning to two fingers starts a new baseline.
+    function pinchFrom(touches) {
+      if (touches.length !== 2) {
+        pinch = null
+        return
+      }
       const [a, b] = touches
       pinch = { distance: distance(a, b), scale: scale.current }
     }
@@ -89,7 +97,7 @@ export function ZoomPan({ className, label, onMouseClick, children }) {
       apply(pinch.scale * (distance(a, b) / pinch.distance), ...middle(a, b))
     }
     function end(event) {
-      if (event.touches.length < 2) pinch = null
+      pinchFrom(event.touches)
       if (!tap || event.touches.length) return
       tap = null
       // Double tap toggles between fitted and zoomed in at the tapped point.
