@@ -1,16 +1,16 @@
 import {Note, Warning, Success} from "@/components/mdx";
 import {Tiles} from "@/components/Tiles";
 
-export const description = "Your peer is Connected but a service behind a routing peer is unreachable. Find out whether NetBird failed to deliver the traffic, or the resource itself rejected it."
+export const description = "Your peer is Connected but a service behind a routing peer is unreachable. Find out whether Netbird failed to deliver the traffic, or the resource itself rejected it."
 
 # Troubleshooting resource connectivity
 
-Your peer shows `Connected` and the tunnel is healthy, yet a service behind a routing peer is out of reach: RDP won't open, a web app times out, a database refuses the connection. This page teaches you to find out *where* the traffic stops, and in particular to tell apart the two cases that look identical from the client. Either NetBird isn't delivering the packets, or NetBird delivers them and the resource itself rejects the session.
+Your peer shows `Connected` and the tunnel is healthy, yet a service behind a routing peer is out of reach: RDP won't open, a web app times out, a database refuses the connection. This page teaches you to find out *where* the traffic stops, and in particular to tell apart the two cases that look identical from the client. Either Netbird isn't delivering the packets, or Netbird delivers them and the resource itself rejects the session.
 
 If the connection is *relayed* or slow rather than unreachable, that is a transport-layer question, not a resource one. Start from [Troubleshooting relayed connections](/help/troubleshooting-relayed-connections) instead.
 
 <Note>
-NetBird's job ends at the resource's `IP:port`. Once the TCP handshake there completes, NetBird has delivered the traffic. A reset, an empty reply, or a TLS or auth error after that point lives in the application or the host, not in NetBird.
+Netbird's job ends at the resource's `IP:port`. Once the TCP handshake there completes, Netbird has delivered the traffic. A reset, an empty reply, or a TLS or auth error after that point lives in the application or the host, not in Netbird.
 </Note>
 
 ## First, confirm where it stops
@@ -44,20 +44,20 @@ If the peer is not `Connected`, stop here. That is a transport problem, not a re
 
 ## The mental model
 
-If you remember one thing, remember this: **NetBird carries traffic through the tunnel to the resource's `IP:port`, and nothing past it.** Your job is to find out which of two worlds you are in:
+If you remember one thing, remember this: **Netbird carries traffic through the tunnel to the resource's `IP:port`, and nothing past it.** Your job is to find out which of two worlds you are in:
 
-```
+```{{ diagram: 'Locate a resource connectivity issue' }}
             Can the client reach the resource?
                           │
       ┌───────────────────┴───────────────────┐
       │                                        │
-  NetBird isn't delivering            NetBird delivered fine
+  Netbird isn't delivering            Netbird delivered fine
   (peer, DNS, route, ACL, or          (the handshake to IP:port
   forwarding on the peer; find        completed; a reset or error
   it and fix it)                      after that is the app or host)
 ```
 
-The dividing line is the **TCP handshake to the resource's `IP:port`**. Before it completes, the problem is somewhere in NetBird's path. Once it completes, NetBird has done its job, and a reset, an immediate close, an empty response, a TLS or cert error, an auth failure, or a wrong upstream target lives in the application or the host. You work this by **elimination**, top to bottom: confirm the peer is connected, that the name resolves, that a route and policy exist, that the peer forwards the traffic, and finally where the handshake succeeds or dies.
+The dividing line is the **TCP handshake to the resource's `IP:port`**. Before it completes, the problem is somewhere in Netbird's path. Once it completes, Netbird has done its job, and a reset, an immediate close, an empty response, a TLS or cert error, an auth failure, or a wrong upstream target lives in the application or the host. You work this by **elimination**, top to bottom: confirm the peer is connected, that the name resolves, that a route and policy exist, that the peer forwards the traffic, and finally where the handshake succeeds or dies.
 
 ## The five layers
 
@@ -71,7 +71,7 @@ Five things sit between the client and the resource. Each one maps to exactly on
 
 **Forwarding on the peer.** The routing peer has to put the packet onto its LAN toward the resource. One subtlety causes most of these cases. If the resource resolves to the **routing peer's own IP** (a service running on the peer itself), that is the *input chain*, not the *forward chain*. It needs a peer-to-peer policy, and for userspace peers it also needs `NB_ENABLE_LOCAL_FORWARDING=true` (see [Environment Variables](/client/environment-variables)). A subnet or host resource on a *different* LAN machine uses the forward chain and masquerade instead.
 
-**The handoff.** Once a TCP handshake to `IP:port` completes, NetBird is done.
+**The handoff.** Once a TCP handshake to `IP:port` completes, Netbird is done.
 
 ## Reading where the handshake dies
 
@@ -79,19 +79,19 @@ The fastest way to assign ownership is to capture the attempt and read the resul
 
 | What you see | Owner |
 |---|---|
-| Peer not `Connected`, stale WireGuard handshake | NetBird transport (see relayed-connections page) |
-| Resource resolves to the wrong or empty IP | NetBird DNS, or the peer's upstream resolver |
-| Route or allowed-IP missing for the resolved address | NetBird route |
-| Right port blocked, or the UDP half dropped | NetBird ACL (protocol and port) |
+| Peer not `Connected`, stale WireGuard handshake | Netbird transport (see relayed-connections page) |
+| Resource resolves to the wrong or empty IP | Netbird DNS, or the peer's upstream resolver |
+| Route or allowed-IP missing for the resolved address | Netbird route |
+| Right port blocked, or the UDP half dropped | Netbird ACL (protocol and port) |
 | `SYN` leaves the peer's LAN NIC, no `SYN-ACK`, fails on-LAN too | Resource host, service, or its firewall |
 | Handshake completes, then `RST`, `FIN`, empty, auth, or cert error | Application or gateway config |
-| Works from the resource's own LAN, fails only via the tunnel | NetBird forwarding (escalate) |
+| Works from the resource's own LAN, fails only via the tunnel | Netbird forwarding (escalate) |
 
 ## The decision flow
 
 Work through these steps in order. Each one tells you when to continue and when to stop.
 
-```
+```{{ diagram: 'Diagnose resource connectivity' }}
 Peer Connected?  ── no ──▶ fix transport (relayed-connections page)
    │ yes
    ▼
@@ -99,10 +99,10 @@ Peer Connected?  ── no ──▶ fix transport (relayed-connections page)
 2. Is a route installed, and does a policy allow this protocol and port?
 3. Does the peer forward it? (forward chain vs self-targeted local forwarding)
 4. Does the handshake to the resource IP:port complete?
-       ├─ yes ──▶ NetBird is done; investigate the application or host
+       ├─ yes ──▶ Netbird is done; investigate the application or host
        └─ no  ──▶ run the LAN bypass test:
-              ├─ fails on-LAN too ──▶ not NetBird (service, host, or firewall)
-              └─ works on-LAN     ──▶ NetBird forwarding; escalate with captures
+              ├─ fails on-LAN too ──▶ not Netbird (service, host, or firewall)
+              └─ works on-LAN     ──▶ Netbird forwarding; escalate with captures
 ```
 
 <Note>
@@ -129,16 +129,16 @@ The routing peer has to put the packet onto its LAN. The common trap is a resour
 
 This is the dividing line. Capture the connection attempt and watch the TCP handshake to the resource's `IP:port`.
 
-- If the handshake **completes**, NetBird delivered the traffic. A reset, an empty reply, or a TLS or auth error after that belongs to the application or host.
-- If there is **no `SYN-ACK`**, run the LAN bypass test below to decide whether NetBird or the resource owns it.
+- If the handshake **completes**, Netbird delivered the traffic. A reset, an empty reply, or a TLS or auth error after that belongs to the application or host.
+- If there is **no `SYN-ACK`**, run the LAN bypass test below to decide whether Netbird or the resource owns it.
 
 <Note>
-The LAN bypass test: connect to the resource's `IP:port` from another host on its own subnet, outside NetBird entirely. If it fails there too, it was never NetBird. If it works there but not through the tunnel, the problem is NetBird forwarding, so escalate.
+The LAN bypass test: connect to the resource's `IP:port` from another host on its own subnet, outside Netbird entirely. If it fails there too, it was never Netbird. If it works there but not through the tunnel, the problem is Netbird forwarding, so escalate.
 </Note>
 
 ### Step 5: Conclude, or escalate
 
-If the handshake completes, or the resource fails on its own LAN too, the answer is in the application or host, not in NetBird. If the resource is reachable on its own LAN but never through the tunnel, you have a NetBird forwarding problem worth escalating. Collect evidence before you do:
+If the handshake completes, or the resource fails on its own LAN too, the answer is in the application or host, not in Netbird. If the resource is reachable on its own LAN but never through the tunnel, you have a Netbird forwarding problem worth escalating. Collect evidence before you do:
 
 - A [debug bundle](/help/troubleshooting-client#debug-bundle) from the client and, where possible, the routing peer: `netbird debug bundle --system-info`
 - The `netbird status -d` output showing the peer and its `Networks`
@@ -153,21 +153,21 @@ A client reaches a Windows routing peer running a remote-desktop gateway, but th
 3. **Forwarding.** `NB_ENABLE_LOCAL_FORWARDING=true` is set, matching the working mirror, so local delivery is enabled.
 4. **The handshake.** A client-side capture shows the TCP handshake to the gateway `IP:port` completing, the client sending its first message, and the gateway immediately closing the connection with zero bytes returned.
 
-The handshake completed, so NetBird delivered the traffic correctly. The gateway itself rejected the session.
+The handshake completed, so Netbird delivered the traffic correctly. The gateway itself rejected the session.
 
 <Success>
-Root cause: an incorrect upstream destination was registered on the gateway. Nothing in the NetBird path was at fault, which is why an identical policy on the mirror behaved differently.
+Root cause: an incorrect upstream destination was registered on the gateway. Nothing in the Netbird path was at fault, which is why an identical policy on the mirror behaved differently.
 </Success>
 
-## When it's not NetBird
+## When it's not Netbird
 
-Stop looking at NetBird and investigate the resource side when:
+Stop looking at Netbird and investigate the resource side when:
 
 - **The handshake to `IP:port` completes** but the application resets, closes, returns nothing, or errors on TLS or auth. That is the service.
-- **The LAN bypass test fails too.** The service, its bind address, or the host firewall is the problem, independent of NetBird.
+- **The LAN bypass test fails too.** The service, its bind address, or the host firewall is the problem, independent of Netbird.
 - **A proxy or gateway on the routing peer points at a wrong or dead upstream.** That is its own configuration, not the tunnel.
 
-NetBird supports the overlay: transport, routing, ACLs, and DNS. The proxies, firewalls, and applications behind your resources sit outside it, and are almost always verifiable locally on the resource side. The [Reverse Proxy troubleshooting](/manage/reverse-proxy/troubleshooting) page states the same boundary for proxy targets.
+Netbird supports the overlay: transport, routing, ACLs, and DNS. The proxies, firewalls, and applications behind your resources sit outside it, and are almost always verifiable locally on the resource side. The [Reverse Proxy troubleshooting](/manage/reverse-proxy/troubleshooting) page states the same boundary for proxy targets.
 
 ## Checklist
 
@@ -181,7 +181,7 @@ To resolve these quickly and avoid surprises across a fleet:
 
 ## Recap
 
-In one breath: **NetBird carries traffic to the resource's `IP:port`, and the handshake there is the dividing line.** Work top to bottom: peer connected, then name resolves, then route and policy exist, then the peer forwards it, then the handshake. If the handshake never completes and the resource is reachable on its own LAN, it is a NetBird delivery problem worth escalating. If the handshake completes, or the resource fails on its own LAN too, the answer is in the application or host, and that is where to look.
+In one breath: **Netbird carries traffic to the resource's `IP:port`, and the handshake there is the dividing line.** Work top to bottom: peer connected, then name resolves, then route and policy exist, then the peer forwards it, then the handshake. If the handshake never completes and the resource is reachable on its own LAN, it is a Netbird delivery problem worth escalating. If the handshake completes, or the resource fails on its own LAN too, the answer is in the application or host, and that is where to look.
 
 <Tiles
     title="Go deeper"

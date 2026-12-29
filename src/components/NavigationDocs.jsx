@@ -1,59 +1,18 @@
-import { useRouter } from 'next/router'
-import clsx from 'clsx'
-import {
-    ActivePageMarker,
-    NavLink,
-    TopLevelNavItem,
-    VisibleSectionHighlight,
-} from '@/components/NavigationAPI'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Button } from '@/components/mdx'
-import { useEffect, useState } from 'react'
-import {
-    NavigationStateProvider,
-    useNavigationState,
-} from '@/components/NavigationState'
-import ChevronDownIcon from '@/components/icons/ChevronDownIcon'
-import { useIsInsideMobileNavigation } from '@/components/MobileNavigation'
+import { SidebarNavigation } from '@/components/NavigationState'
 
 export const docsNavigation = [
-    {
-        title: 'ABOUT',
-        links: [
-            { title: 'How NetBird Works', href: '/about-netbird/how-netbird-works' },
-            {
-                title: 'NetBird vs. Traditional VPN',
-                href: '/about-netbird/netbird-vs-traditional-vpn',
-            },
-            {
-                title: 'Self-Hosted vs. Cloud',
-                href: '/about-netbird/self-hosted-vs-cloud',
-            },
-            {
-                title: 'NAT and Connectivity',
-                href: '/about-netbird/understanding-nat-and-connectivity',
-            },
-            {
-                title: 'Ports & Firewalls',
-                href: '/about-netbird/ports-and-firewalls',
-            },
-            { title: 'FAQ', href: '/about-netbird/faq' },
-            /*{ title: 'Whats new in version xx', href: '/welcome/how-netbird-works' },
-                  { title: 'Release notes', href: '/about-netbird/netbird-vs-traditional-vpn' },*/
-        ],
-    },
     {
         title: 'GET STARTED',
         links: [
             { title: 'Quickstart Guide', href: '/get-started' },
             {
-                title: 'Install NetBird',
+                title: 'Install Netbird',
                 isOpen: false,
                 href: '/get-started/install',
                 links: [
                     { title: 'Linux', href: '/get-started/install/linux' },
                     { title: 'Windows', href: '/get-started/install/windows' },
-                    { title: 'MacOS', href: '/get-started/install/macos' },
+                    { title: 'macOS', href: '/get-started/install/macos' },
                     { title: 'Docker', href: '/get-started/install/docker' },
                     { title: 'OpenShift', href: '/get-started/install/openshift' },
                     { title: 'iOS', href: '/get-started/install/ios' },
@@ -81,8 +40,34 @@ export const docsNavigation = [
         ],
     },
     {
+        title: 'ABOUT',
+        links: [
+            { title: 'How Netbird Works', href: '/about-netbird/how-netbird-works' },
+            {
+                title: 'Netbird vs. Traditional VPN',
+                href: '/about-netbird/netbird-vs-traditional-vpn',
+            },
+            {
+                title: 'Self-Hosted vs. Cloud',
+                href: '/about-netbird/self-hosted-vs-cloud',
+            },
+            {
+                title: 'NAT and Connectivity',
+                href: '/about-netbird/understanding-nat-and-connectivity',
+            },
+            {
+                title: 'Ports & Firewalls',
+                href: '/about-netbird/ports-and-firewalls',
+            },
+            { title: 'FAQ', href: '/about-netbird/faq' },
+            /*{ title: 'Whats new in version xx', href: '/welcome/how-netbird-works' },
+                  { title: 'Release notes', href: '/about-netbird/netbird-vs-traditional-vpn' },*/
+        ],
+    },
+    {
         title: 'MANAGE NETBIRD',
         links: [
+            { title: 'Assistant', href: '/manage/assistant' },
             {
                 title: 'Control Center',
                 isOpen: false,
@@ -128,6 +113,10 @@ export const docsNavigation = [
                                 href: '/manage/peers/mdm-deployment/ios-mdm-policy',
                             },
                             {
+                                title: 'Enforce Settings on Android',
+                                href: '/manage/peers/mdm-deployment/android-mdm-policy',
+                            },
+                            {
                                 title: 'Deploy with Group Policy (GPO)',
                                 href: '/manage/peers/mdm-deployment/windows-gpo-deployment',
                             },
@@ -162,6 +151,7 @@ export const docsNavigation = [
                     },
                     { title: 'Approve Peers', href: '/manage/peers/approve-peers' },
                     { title: 'SSH', href: '/manage/peers/ssh' },
+                    { title: 'VNC', href: '/manage/peers/vnc' },
                     { title: 'Lazy Connections', href: '/manage/peers/lazy-connection' },
                     { title: 'Remote Jobs', href: '/manage/peers/remote-jobs' },
                     { title: 'Auto Update', href: '/manage/peers/auto-update' },
@@ -221,6 +211,10 @@ export const docsNavigation = [
                                 href: '/manage/access-control/endpoint-detection-and-response/sentinelone-edr',
                             },
                             {
+                                title: 'Grace Period',
+                                href: '/manage/access-control/endpoint-detection-and-response/grace-period',
+                            },
+                            {
                                 title: 'Bypass Compliance',
                                 href: '/manage/access-control/endpoint-detection-and-response/bypass-compliance',
                             },
@@ -248,6 +242,33 @@ export const docsNavigation = [
                 ],
             },
             {
+                title: 'Exit Nodes',
+                isOpen: false,
+                links: [
+                    { title: 'Overview', href: '/manage/exit-nodes' },
+                    {
+                        title: 'Create and Manage',
+                        href: '/manage/exit-nodes/create-and-manage',
+                    },
+                    {
+                        title: 'Auto Apply and Client Selection',
+                        href: '/manage/exit-nodes/auto-apply-and-client-selection',
+                    },
+                    {
+                        title: 'Deployment Patterns',
+                        href: '/manage/exit-nodes/deployment-patterns',
+                    },
+                    {
+                        title: 'Security, DNS and Performance',
+                        href: '/manage/exit-nodes/security-dns-and-performance',
+                    },
+                    {
+                        title: 'Migrate from Network Routes',
+                        href: '/manage/exit-nodes/migrate-from-network-routes',
+                    },
+                ],
+            },
+            {
                 title: 'Routes',
                 isOpen: false,
                 links: [
@@ -255,10 +276,6 @@ export const docsNavigation = [
                     {
                         title: 'Site-to-Site (legacy)',
                         href: '/manage/network-routes/use-cases/site-to-site',
-                    },
-                    {
-                        title: 'Exit Nodes',
-                        href: '/use-cases/remote-access/exit-nodes',
                     },
                     {
                         title: 'Access Control',
@@ -343,7 +360,7 @@ export const docsNavigation = [
                     { title: 'User Roles', href: '/manage/team/user-roles' },
                     { title: 'Approve Users', href: '/manage/team/approve-users' },
                     {
-                        title: 'Enable NetBird for Entra ID',
+                        title: 'Enable Netbird for Entra ID',
                         href: '/manage/team/entra-id-app-enablement',
                     },
                     {
@@ -436,6 +453,10 @@ export const docsNavigation = [
                             {
                                 title: 'Wazuh',
                                 href: '/manage/activity/event-streaming/wazuh',
+                            },
+                            {
+                                title: 'Splunk',
+                                href: '/manage/activity/event-streaming/splunk',
                             },
                         ],
                     },
@@ -541,9 +562,9 @@ export const docsNavigation = [
         ],
     },
     {
-        title: 'AGENT NETWORK',
+        title: 'Agent Network',
         // Featured highlight: any group with `featured: true` is pinned to the
-        // top of the sidebar, with an optional `badge` pill. isOpen:false keeps
+        // top of the sidebar, with an optional `badge`. isOpen:false keeps
         // it collapsed by default, while the other top-level sections start
         // expanded. To spotlight a different product later, move these lines to
         // its group; remove them to drop the highlight entirely.
@@ -631,6 +652,7 @@ export const docsNavigation = [
         links: [
             { title: 'Quickstart Guide', href: '/selfhosted/selfhosted-quickstart' },
             { title: 'Automated Setup', href: '/selfhosted/automated-setup' },
+            { title: 'Kubernetes (Helm)', href: '/selfhosted/helm' },
             {
                 title: 'Commercial License',
                 isOpen: false,
@@ -642,6 +664,10 @@ export const docsNavigation = [
                     {
                         title: 'Getting Started',
                         href: '/selfhosted/enterprise/getting-started',
+                    },
+                    {
+                        title: 'Kubernetes (Helm)',
+                        href: '/selfhosted/enterprise/helm',
                     },
                     {
                         title: 'Return to Community Edition',
@@ -658,6 +684,10 @@ export const docsNavigation = [
                     {
                         title: 'Grafana Dashboard',
                         href: '/selfhosted/enterprise/grafana-dashboard',
+                    },
+                    {
+                        title: 'Integrations with Private Endpoints',
+                        href: '/selfhosted/enterprise/private-destinations',
                     },
                 ],
             },
@@ -691,6 +721,10 @@ export const docsNavigation = [
                     {
                         title: 'Admin CLI',
                         href: '/selfhosted/maintenance/admin-cli',
+                    },
+                    {
+                        title: 'Peer Authentication',
+                        href: '/selfhosted/maintenance/peer-authentication',
                     },
                     {
                         title: 'MCP Server',
@@ -754,6 +788,10 @@ export const docsNavigation = [
                     {
                         title: 'CrowdSec AppSec',
                         href: '/selfhosted/maintenance/crowdsec-dashboard',
+                    },
+                    {
+                        title: 'Proxy Rate Limiting',
+                        href: '/selfhosted/maintenance/proxy-rate-limiting',
                     },
                 ],
             },
@@ -954,6 +992,7 @@ export const docsNavigation = [
             { title: 'gRPC Daemon Socket', href: '/client/grpc-socket' },
             { title: 'HTTP/JSON Daemon Socket', href: '/client/json-socket' },
             { title: 'Environment Variables', href: '/client/environment-variables' },
+            { title: 'Configuration File Reference', href: '/client/configuration-file' },
             { title: 'Local Metrics Endpoint', href: '/client/local-metrics' },
             { title: 'MDM Integration', href: '/client/mdm-integration' },
             {
@@ -969,8 +1008,12 @@ export const docsNavigation = [
                         href: '/client/connect-on-startup',
                     },
                     {
+                        title: 'Disable Firewall Configuration',
+                        href: '/client/disable-firewall',
+                    },
+                    {
                         title: 'Enable Quantum-Resistance',
-                        href: '/client/post-quantum-cryptography',
+                        href: '/client/post-quantum-key-exchange',
                     },
                     {
                         title: 'Allow SSH',
@@ -1002,6 +1045,10 @@ export const docsNavigation = [
                         href: '/use-cases/remote-access/active-directory',
                     },
                     {
+                        title: 'Clientless Access to LLM APIs via Reverse Proxy',
+                        href: '/use-cases/remote-access/clientless-llm-api-access',
+                    },
+                    {
                         title: 'Clientless RDP for Third Parties',
                         href: '/use-cases/remote-access/clientless-rdp',
                     },
@@ -1011,7 +1058,7 @@ export const docsNavigation = [
                     },
                     {
                         title: 'Exit Nodes',
-                        href: '/use-cases/remote-access/exit-nodes',
+                        href: '/manage/exit-nodes',
                     },
                     {
                         title: 'Overlapping IPs for Resources',
@@ -1020,6 +1067,10 @@ export const docsNavigation = [
                     {
                         title: 'Reach Services on the Routing Peer',
                         href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+                    },
+                    {
+                        title: 'Reverse Proxy to an Internal Domain Name',
+                        href: '/use-cases/remote-access/expose-internal-domain',
                     },
                     {
                         title: 'Site-to-Site',
@@ -1114,6 +1165,15 @@ export const docsNavigation = [
         ],
     },
     {
+        title: 'CONCEPTS',
+        links: [
+            {
+                title: 'Post-Quantum Key Exchange',
+                href: '/concepts/post-quantum-key-exchange',
+            },
+        ],
+    },
+    {
         title: 'GET MORE HELP',
         links: [
             {
@@ -1122,7 +1182,7 @@ export const docsNavigation = [
                 links: [
                     { title: 'Overview', href: '/help/troubleshooting' },
                     {
-                        title: 'NetBird Client',
+                        title: 'Netbird Client',
                         isOpen: false,
                         links: [
                             { title: 'Overview', href: '/help/troubleshooting-client' },
@@ -1211,6 +1271,10 @@ export const docsNavigation = [
                                 href: '/help/troubleshooting-performance',
                             },
                             {
+                                title: 'Connection Drops',
+                                href: '/help/troubleshooting-connection-drops',
+                            },
+                            {
                                 title: 'Reverse Proxy',
                                 href: '/manage/reverse-proxy/troubleshooting',
                             },
@@ -1253,7 +1317,7 @@ export const docsNavigation = [
                                         href: '/help/community-support',
                                     },
                                     {
-                                        title: 'NetBird Support',
+                                        title: 'Netbird Support',
                                         href: '/help/netbird-support',
                                     },
                                 ],
@@ -1269,7 +1333,7 @@ export const docsNavigation = [
                 links: [
                     { title: 'Overview', href: '/help/support-matrix' },
                     {
-                        title: 'NetBird Client',
+                        title: 'Netbird Client',
                         href: '/help/support-matrix/netbird-client',
                         isOpen: false,
                         links: [
@@ -1322,219 +1386,5 @@ export const docsNavigation = [
 ]
 
 export function NavigationDocs({ className }) {
-    return (
-        <nav className={className}>
-            <ul role="list">
-                <TopLevelNavItem href="https://netbird.io/">Home</TopLevelNavItem>
-                <TopLevelNavItem href="/">Docs</TopLevelNavItem>
-                <TopLevelNavItem href="/api">API</TopLevelNavItem>
-                <TopLevelNavItem href="https://netbird.io/knowledge-hub/">
-                    Learn
-                </TopLevelNavItem>
-                <TopLevelNavItem href="https://github.com/netbirdio/netbird">
-                    Github
-                </TopLevelNavItem>
-                <TopLevelNavItem href="/help/community-support">Support</TopLevelNavItem>
-                {docsNavigation.map((group, groupIndex) =>
-                    group.featured ? (
-                        <NavigationStateProvider key={group.title} index={groupIndex}>
-                            <NavigationGroup group={group} index={groupIndex} className="mb-6 md:mt-0" />
-                        </NavigationStateProvider>
-                    ) : null
-                )}
-                {docsNavigation.map((group, groupIndex) =>
-                    group.featured ? null : (
-                        <NavigationStateProvider key={group.title} index={groupIndex}>
-                            <NavigationGroup
-                                group={group}
-                                index={groupIndex}
-                                className={groupIndex === 0 && 'md:mt-0'}
-                            />
-                        </NavigationStateProvider>
-                    )
-                )}
-                <li className="sticky bottom-0 z-10 mt-6 min-[416px]:hidden">
-                    <Button
-                        href="https://app.netbird.io/"
-                        variant="filled"
-                        className="w-full"
-                    >
-                        Sign in
-                    </Button>
-                </li>
-            </ul>
-        </nav>
-    )
-}
-
-const findActiveGroupIndex = (group, pathname) => {
-    let activeIndex = -1
-    group.links.forEach((link, index) => {
-        if (link.href === pathname) {
-            activeIndex = index
-        } else if (link.links) {
-            const childIndex = findActiveGroupIndex(link, pathname)
-            if (childIndex !== -1) {
-                activeIndex = index
-            }
-        }
-    })
-    return activeIndex
-}
-
-function NavigationGroup({ group, className, hasChildren }) {
-    let router = useRouter()
-    let isActiveGroup =
-        group.href === router.pathname ||
-        findActiveGroupIndex(group, router.pathname) !== -1
-    const [isOpen, setIsOpen] = useState(
-        (group.isOpen ?? !hasChildren) || isActiveGroup
-    )
-    useEffect(() => {
-        if (isActiveGroup) setIsOpen(true)
-    }, [router.pathname, isActiveGroup])
-    const [, setActiveHighlight] = useNavigationState()
-    const isInsideMobileNavigation = useIsInsideMobileNavigation()
-    const isFeatured = !!group.featured
-    // Show a dropdown chevron on every collapsible menu (top-level sections,
-    // nested groups, and the featured card), so it is obvious they expand.
-    const showChevron = (group.links?.length ?? 0) > 0
-
-    return (
-        <li className={clsx('relative', className, hasChildren ? '' : 'mt-6')}>
-            <motion.h2
-                // layout={"size"}
-                className={clsx(
-                    'group flex items-center justify-between gap-2',
-                    isFeatured
-                        ? '-mx-[9px] cursor-pointer select-none rounded-md border border-netbird/20 px-2 py-1.5 text-xs font-semibold text-zinc-900 transition hover:bg-netbird/5 dark:text-white'
-                        : hasChildren
-                        ? 'cursor-pointer select-none py-1 pr-3 text-sm font-medium text-zinc-700 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'
-                        : 'cursor-pointer select-none text-xs font-semibold text-zinc-900 dark:text-white',
-                    group.href === router.pathname && 'text-zinc-900 dark:text-white'
-                )}
-                onClick={() => {
-                    if (group.href) {
-                        if (!isOpen) setIsOpen(true)
-                        if (group.href !== router.pathname) router.push(group.href)
-                        setActiveHighlight()
-                        return
-                    }
-                    setIsOpen(!isOpen)
-                    if (!isOpen) {
-                        if (
-                            !isActiveGroup &&
-                            !isInsideMobileNavigation &&
-                            group.links[0]?.href
-                        )
-                            router.push(group.links[0].href)
-                        setActiveHighlight()
-                    } else {
-                        setActiveHighlight(group.title)
-                    }
-                }}
-                data-nb-link={group.title}
-                data-nb-active={hasChildren && isActiveGroup ? '1' : '0'}
-            >
-                {group.title}
-                <span className="flex items-center gap-2">
-                    {isFeatured && group.badge && (
-                        <span className="rounded-full bg-netbird px-2 py-0.5 text-[10px] font-bold uppercase leading-none text-white">
-                            {group.badge}
-                        </span>
-                    )}
-                    {showChevron && (
-                        <button
-                            type="button"
-                            aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${group.title}`}
-                            aria-expanded={isOpen}
-                            className="-m-1 flex cursor-pointer items-center justify-center p-1"
-                            onClick={(e) => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                setIsOpen(!isOpen)
-                                if (isOpen) {
-                                    setActiveHighlight(group.title)
-                                } else {
-                                    setActiveHighlight()
-                                }
-                            }}
-                        >
-                            <ChevronDownIcon
-                                className={clsx(
-                                    isFeatured
-                                        ? 'fill-netbird'
-                                        : 'fill-zinc-500 group-hover:fill-zinc-900 dark:fill-zinc-400 dark:group-hover:fill-white',
-                                    'transition-transform duration-200',
-                                    isOpen ? 'rotate-180 transform' : ''
-                                )}
-                                size={12}
-                            />
-                        </button>
-                    )}
-                </span>
-            </motion.h2>
-            <div className={clsx('relative', hasChildren ? '' : 'mt-3 pl-2')}>
-                {!hasChildren && isOpen && (
-                    <>
-                        <AnimatePresence>
-                            {isActiveGroup && (
-                                <VisibleSectionHighlight
-                                    group={group}
-                                    pathname={router.pathname}
-                                />
-                            )}
-                        </AnimatePresence>
-                        <motion.div
-                            // layout
-                            className="absolute inset-y-0 left-2 w-px bg-zinc-900/10 dark:bg-white/5"
-                        />
-                        <AnimatePresence initial={false}>
-                            {isActiveGroup && (
-                                <ActivePageMarker group={group} pathname={router.pathname} />
-                            )}
-                        </AnimatePresence>
-                    </>
-                )}
-
-                <AnimatePresence mode={'wait'} initial={false}>
-                    {isOpen && (
-                        <motion.ul
-                            role="list"
-                            initial={{ opacity: 0 }}
-                            animate={{
-                                opacity: 1,
-                                transition: { delay: 0.05 },
-                            }}
-                            exit={{
-                                opacity: 0,
-                                transition: { duration: 0.15 },
-                            }}
-                            className="border-l border-transparent"
-                        >
-                            {group.links.map((link) => {
-                                return link.links ? (
-                                    <NavigationGroup
-                                        className={'ml-4'}
-                                        key={link.title}
-                                        group={link}
-                                        hasChildren={true}
-                                    />
-                                ) : (
-                                    <motion.li key={link.href} className="relative">
-                                        <NavLink
-                                            href={link.href}
-                                            active={link.href === router.pathname}
-                                        >
-                                            {link.title}
-                                        </NavLink>
-                                    </motion.li>
-                                )
-                            })}
-                        </motion.ul>
-                    )}
-                </AnimatePresence>
-            </div>
-        </li>
-    )
+    return <SidebarNavigation className={className} groups={docsNavigation} />
 }

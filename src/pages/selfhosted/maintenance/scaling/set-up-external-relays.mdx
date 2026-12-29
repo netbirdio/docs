@@ -5,7 +5,7 @@ import {Note, Warning} from "@/components/mdx";
 This guide is part of the [Splitting Your Self-Hosted Deployment](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment) guide. It covers deploying external relay and STUN servers and configuring your main server to use them.
 
 <Note>
-Running NetBird Enterprise with a commercial license? Use [External Relays on a Commercial License](/selfhosted/enterprise/external-relays) instead. It is the same procedure written for an Enterprise deployment, and it is complete on its own. Following this page would have you generate a new shared secret, which on an Enterprise deployment with traffic flow stops traffic event logging without breaking connectivity.
+Running Netbird Enterprise with a commercial license? Use [External Relays on a Commercial License](/selfhosted/enterprise/external-relays) instead. It is the same procedure written for an Enterprise deployment, and it is complete on its own. Following this page would have you generate a new shared secret, which on an Enterprise deployment with traffic flow stops traffic event logging without breaking connectivity.
 </Note>
 
 For each relay server you want to deploy:
@@ -19,7 +19,7 @@ For each relay server you want to deploy:
 - Firewall ports open: **443/tcp** and **443/udp** (relay), and **3478/udp** (STUN). If you configure multiple STUN ports, open all of them
 
 <Note>
-**No inbound port 80 is needed.** A relay proves its domain to Let's Encrypt over 443 itself, using the TLS-ALPN-01 challenge. Your main NetBird server is different and does still need 80, and so may a proxy in front of the relay.
+**No inbound port 80 is needed.** A relay proves its domain to Let's Encrypt over 443 itself, using the TLS-ALPN-01 challenge. Your main Netbird server is different and does still need 80, and so may a proxy in front of the relay.
 
 **Both 443 rules matter.** The relay serves two transports on that port: WebSocket over TCP and QUIC over UDP. Clients race both and use whichever connects first. With 443/udp closed the QUIC attempt runs until it times out, WebSocket carries the connection, and nothing reports an error, so the missing rule is easy to overlook. A relay behind a TLS-terminating reverse proxy is the exception: it cannot serve QUIC, so it does not need 443/udp. See [Running the Relay Behind a Proxy or Load Balancer](#running-the-relay-behind-a-proxy-or-load-balancer).
 </Note>
@@ -66,6 +66,10 @@ NB_STUN_PORTS=3478
 
 <Note>
 Replace `relay-us.example.com` with your relay server's domain and `your-shared-secret-here` with the secret you generated.
+</Note>
+
+<Note>
+If [peer authentication](/selfhosted/maintenance/peer-authentication) is enabled on your main server, add `NB_PEER_AUTH_PUBLIC_KEYS` with Management's public key to this file before the relay serves peers. Without it, the relay refuses every client that authenticates.
 </Note>
 
 The file holds the shared secret, so make it readable by root only:
@@ -167,7 +171,7 @@ When the relay's DNS record is proxied by Cloudflare (the orange cloud), Cloudfl
 - **Serve the certificate from files.** The relay cannot obtain its own Let's Encrypt certificate while the name is proxied: Cloudflare answers `525` and the relay logs `acme/autocert: missing certificate`. Use a certificate issued another way, for example through the DNS-01 challenge, which needs no connection to the host, and configure it as in [Alternative: TLS with Existing Certificates](#alternative-tls-with-existing-certificates).
 - **Move STUN off the proxied name.** STUN is UDP and does not pass the proxy, so `stun:<relay domain>:3478` stops answering. Create a DNS-only record for the relay host, such as `stun-us.example.com`, and in [Edit config.yaml](#edit-config-yaml) list it in the main server's `stuns` as `uri: "stun:stun-us.example.com:3478"` instead of the relay's proxied name. A DNS-only record makes the relay host's address public. To keep it hidden, create no DNS-only record and list a public STUN server in `stuns`, such as `uri: "stun:stun.cloudflare.com:3478"`.
 - **The relay records Cloudflare's addresses, not the peers'.** Adding Cloudflare's ranges to the relay's `NB_TRUSTED_PROXIES` does not fix this, because the relay takes a peer's address from headers only when a request carries both `X-Real-Ip` and `X-Real-Port`, and peers' requests through Cloudflare do not carry both. Leave the ranges out.
-- **Lock the relay host to Cloudflare.** With the name proxied, the relay still answers anyone who connects to the relay host's own address, on 443/tcp and on 443/udp (QUIC), bypassing Cloudflare. In the firewall in front of the relay host, allow 443/tcp only from Cloudflare's ranges (the same method as [Close the direct path](/selfhosted/external-reverse-proxy#close-the-direct-path)) and block 443/udp. Peers already use WebSocket over 443/tcp (the first point), so blocking 443/udp does not affect them. If you created the DNS-only STUN record, keep 3478/udp open to all sources. The firewall still lets in anyone who points their own Cloudflare zone at the relay host's address, but the relay rejects any connection without a relay token issued by your NetBird server.
+- **Lock the relay host to Cloudflare.** With the name proxied, the relay still answers anyone who connects to the relay host's own address, on 443/tcp and on 443/udp (QUIC), bypassing Cloudflare. In the firewall in front of the relay host, allow 443/tcp only from Cloudflare's ranges (the same method as [Close the direct path](/selfhosted/external-reverse-proxy#close-the-direct-path)) and block 443/udp. Peers already use WebSocket over 443/tcp (the first point), so blocking 443/udp does not affect them. If you created the DNS-only STUN record, keep 3478/udp open to all sources. The firewall still lets in anyone who points their own Cloudflare zone at the relay host's address, but the relay rejects any connection without a relay token issued by your Netbird server.
 
 If the main server is behind Cloudflare too, see [Behind Cloudflare's proxy](/selfhosted/external-reverse-proxy#behind-cloudflares-proxy).
 
@@ -193,7 +197,7 @@ Then replace the relay service's `volumes:` list in `docker-compose.yml` with th
 - **Set both variables, and remove every `NB_LETSENCRYPT_*` line.** If a Let's Encrypt line remains, the relay uses Let's Encrypt and ignores your files, and the `curl -v` check below shows a Let's Encrypt issuer instead of yours. If only one `NB_TLS_*` variable is set, the relay starts with no TLS at all, and the sign is a missing QUIC line at startup.
 - **Nothing in the startup log names your certificate.** The `curl -v` check below is how you confirm it is the one being served.
 - **The files are read once, at startup.** Restart the relay after every renewal: `docker compose restart relay`.
-- **A private CA must be trusted by every peer.** NetBird checks the relay's certificate against each device's operating-system trust store, and has no setting for a separate CA. A device that does not trust yours reports the relay as `Unavailable` with `x509: certificate signed by unknown authority`, and cannot relay to other peers. Distribute the CA to every device before you switch.
+- **A private CA must be trusted by every peer.** Netbird checks the relay's certificate against each device's operating-system trust store, and has no setting for a separate CA. A device that does not trust yours reports the relay as `Unavailable` with `x509: certificate signed by unknown authority`, and cannot relay to other peers. Distribute the CA to every device before you switch.
 
 ## Start the Relay Server
 
@@ -253,7 +257,7 @@ If deploying multiple relays (e.g., for different regions), repeat the steps abo
 
 ## Update Main Server Configuration
 
-Now update your main NetBird server to use the external relays instead of the embedded one.
+Now update your main Netbird server to use the external relays instead of the embedded one.
 
 ### Edit config.yaml
 
@@ -270,7 +274,7 @@ This is an addition, not a replacement. Leave every key already under `server:` 
 
 The presence of `relays.addresses` is what disables the embedded relay, and it disables the embedded STUN server too, so the `stuns` section is required to provide external STUN addresses.
 
-You do not need to remove `server.authSecret`. It is required only when the embedded relay is running. Leaving it in place is also the safer choice on a NetBird Enterprise deployment, where the same value has a second job: see [External Relays on a Commercial License](/selfhosted/enterprise/external-relays).
+You do not need to remove `server.authSecret`. It is required only when the embedded relay is running. Leaving it in place is also the safer choice on a Netbird Enterprise deployment, where the same value has a second job: see [External Relays on a Commercial License](/selfhosted/enterprise/external-relays).
 
 Both `relays` and `stuns` are available since **v0.65.0**.
 
@@ -312,7 +316,7 @@ The `secret` under `relays` and the `NB_AUTH_SECRET` on every relay server **mus
 </Warning>
 
 <Note>
-`NB_AUTH_SECRET` on the main server's `netbird-server` container (NetBird v0.83.0 and later) is a different setting from `NB_AUTH_SECRET` on the relay servers: it replaces `server.authSecret`, not `relays.secret`. When `relays.secret` is set, the external relays use it and the main server's `NB_AUTH_SECRET` has no effect on them. When it is empty, they use `server.authSecret`, which `NB_AUTH_SECRET` can override.
+`NB_AUTH_SECRET` on the main server's `netbird-server` container (Netbird v0.83.0 and later) is a different setting from `NB_AUTH_SECRET` on the relay servers: it replaces `server.authSecret`, not `relays.secret`. When `relays.secret` is set, the external relays use it and the main server's `NB_AUTH_SECRET` has no effect on them. When it is empty, they use `server.authSecret`, which `NB_AUTH_SECRET` can override.
 </Note>
 
 A mismatch is easiest to spot on the relay host, which logs `failed to handshake: ... invalid signature` for every rejected peer.
@@ -407,7 +411,7 @@ The address list is logged twice, from two different places in the server. That 
 
 ### Check Peer Status
 
-Connect a NetBird client and verify that both STUN and relay services are available:
+Connect a Netbird client and verify that both STUN and relay services are available:
 
 ```bash
 netbird status -d

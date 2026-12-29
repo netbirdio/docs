@@ -3,34 +3,37 @@ export const title = '<%- tag %>'
 
 <% operations.forEach(function(operation){ %>
 
-## <%- operation.summary %> <% if(operation.deprecated) { %> <Badge status="warning" text="deprecated" /> <% } %><% if(operation["x-cloud-only"]) { %> <Badge status="cloud-only" text="cloud-only" hoverText="This feature is only available in the cloud version of NetBird." /> <% } %><% if(operation["x-experimental"]) { %> <Badge status="experimental" text="experimental" hoverText="This feature is experimental. The endpoint will likely change and we do not guarantee backwards compatibility." /> <% } %> {{ tag: '<%- operation.operation.toUpperCase() %>' , label: '<%- operation.path %>' }}
+## <%- operation.summary %> <% if(operation.deprecated) { %> <Badge status="warning" text="deprecated" /> <% } %><% if(operation["x-cloud-only"]) { %> <Badge status="cloud-only" text="cloud-only" hoverText="This feature is only available in the cloud version of Netbird." /> <% } %><% if(operation["x-experimental"]) { %> <Badge status="experimental" text="experimental" hoverText="This feature is experimental. The endpoint will likely change and we do not guarantee backwards compatibility." /> <% } %> {{ tag: '<%- operation.operation.toUpperCase() %>' , label: '<%- operation.path %>' }}
 
 <Row>
   <Col>
-    <%- escapeMdx(operation.description) %>
-    <% if(operation.parameters && operation.parameters.filter((parameter) => parameter.in === 'path').length > 0){ %>
+    <%_ if (operation.description) { -%>
+    <%- escapeMdx(operation.description) %><% } %>
+    <%_ if (operation.parameters && operation.parameters.filter((parameter) => parameter.in === 'path').length > 0){ %>
     ### Path Parameters
     <Properties>
-        <%  operation.parameters.filter((parameter) => parameter.in === 'path').forEach(function(parameter){ %>
-          <Property name="<%- parameter.name %>" type="string" required=\{true\}> 
-            <%- escapeMdx(parameter.description) %>
+        <%_ operation.parameters.filter((parameter) => parameter.in === 'path').forEach(function(parameter){ %>
+          <Property name="<%- parameter.name %>" type="string" required=\{true\}>
+            <%_ if (parameter.description) { -%>
+            <%- escapeMdx(parameter.description) %><% } %>
           </Property>
-        <% }); -%>
+        <%_ }); -%>
     </Properties>
-    <% }; -%>
-    <% if(operation.parameters && operation.parameters.filter((parameter) => parameter.in === 'query').length > 0){ %>
+    <%_ }; -%>
+    <%_ if (operation.parameters && operation.parameters.filter((parameter) => parameter.in === 'query').length > 0){ %>
     ### Query Parameters
     <Properties>
-        <%  operation.parameters.filter((parameter) => parameter.in === 'query').forEach(function(parameter){ %>
+        <%_ operation.parameters.filter((parameter) => parameter.in === 'query').forEach(function(parameter){ %>
             <Property name="<%- parameter.name %>" type="<%- parameter.schema.type %>" required=\{false\}>
-              <%- escapeMdx(parameter.description) %>
+              <%_ if (parameter.description) { -%>
+              <%- escapeMdx(parameter.description) %><% } %>
             </Property>
-        <% }); -%>
+        <%_ }); -%>
     </Properties>
-    <% }; -%>
-    <% if(operation.requestBody && operation.requestBody["content"]["application/json"].schema.properties){ %>
+    <%_ }; -%>
+    <%_ if (operation.requestBody && operation.requestBody["content"]["application/json"].schema.properties){ %>
     ### Request-Body Parameters
-    
+
     <%
 function renderProperties(properties, required = [], depth = 0) {
     %><Properties><%
@@ -63,20 +66,21 @@ function renderProperties(properties, required = [], depth = 0) {
             %> maxLen={<%- value.maxLength %>}<%
         }
         %>>%>
-        <% if ((type === 'object' && value.properties) || (type === 'object[]' && value.items.properties)) { %>
+        <%_ if ((type === 'object' && value.properties) || (type === 'object[]' && value.items.properties)) { %>
             <details className="custom-details" open>
                 <summary><%- (value.description || 'More Information').replace(/\\s+/g, ' ').trim() %></summary>
                 <Properties>
-                <% if (type === 'object[]') { %>
+                <%_ if (type === 'object[]') { %>
                     <% renderProperties(value.items.properties, value.items.required || [], depth + 1); %>
-                <% } else { %>
+                <%_ } else { %>
                     <% renderProperties(value.properties, value.required || [], depth + 1); %>
-                <% } %>
+                <%_ } %>
                 </Properties>
             </details>
-        <% } else { %>
-            <% if(value.description) { %><%- escapeMdx(value.description) %><% } %>
-        <% } %>
+        <%_ } else { %>
+            <%_ if (value.description) { -%>
+            <%- escapeMdx(value.description) %><% } %>
+        <%_ } %>
         </Property>
     <% });
     %></Properties><%
@@ -88,8 +92,8 @@ if(schema && schema.properties) {
 }
 %>
 
-    
-     <% }; -%>
+
+    <%_ }; -%>
   </Col>
 
   <Col sticky>
@@ -101,7 +105,7 @@ curl -X <%- operation.operation.toUpperCase() %> <%- operation.fullPath %> \\<% 
 -H 'Accept: application/json' \\<% }; -%>
 <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
 -H 'Content-Type: application/json' \\<% }; %>
--H 'Authorization: Token <TOKEN>' <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>\\\n--data-raw '<%- JSON.stringify(operation.request.example, null, 2) -%>'<% }; %>
+-H 'Authorization: Token <TOKEN>'<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %> \\\n--data-raw '<%- JSON.stringify(operation.request.example, null, 2) -%>'<% }; %>
 \`\`\`
 
 \`\`\`js
@@ -113,14 +117,14 @@ let config = {
   method: '<%- operation.operation.toLowerCase() %>',
   maxBodyLength: Infinity,
   url: '<%- operation.path %>',
-  <% if(true){%>headers: { <% }; -%>
-    <% if(operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
+  <% if(true){%>headers: {<% }; -%>
+    <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
     'Accept': 'application/json',<% }; -%>
-    <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+    <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
     'Content-Type': 'application/json',<% }; %>
     'Authorization': 'Token <TOKEN>'
   <% if(true){ -%>}<% }; -%><% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ -%>,<% }; -%>
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   data : data<% }; %>
 };
 
@@ -141,10 +145,10 @@ url = "<%- operation.fullPath %>"
 <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ -%>
 payload = json.dumps(<%- JSON.stringify(operation.request.example, null, 2) %>)<% }; -%>
 
-<% if(true){%>headers = { <% }; -%>
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+<% if(true){%>headers = {<% }; -%>
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   'Content-Type': 'application/json',<% }; -%>
-  <% if(operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
+  <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
   'Accept': 'application/json',<% }; %>
   'Authorization': 'Token <TOKEN>'
 }
@@ -168,7 +172,7 @@ func main() {
 
   url := "<%- operation.fullPath %>"
   method := "<%- operation.operation.toUpperCase() %>"
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   payload := strings.NewReader(\`<%- JSON.stringify(operation.request.example, null, 2) %>\`)<% }; -%>
 
   client := &http.Client {
@@ -179,10 +183,10 @@ func main() {
     fmt.Println(err)
     return
   }
-  
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   req.Header.Add("Content-Type", "application/json")<% }; -%>
-  <% if(operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
+  <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
   req.Header.Add("Accept", "application/json")<% }; %>
   req.Header.Add("Authorization", "Token <TOKEN>")
 
@@ -234,9 +238,9 @@ RequestBody body = RequestBody.create(mediaType, '<%- JSON.stringify(operation.r
 Request request = new Request.Builder()
   .url("<%- operation.fullPath %>")
   <% if(true){ %>.method("<%- operation.operation.toUpperCase() %>"<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>, body<% }; %>)<% }; -%>
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   .addHeader("Content-Type", "application/json")<% }; -%>
-  <% if(operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
+  <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
   .addHeader("Accept", "application/json")<% }; %>
   .addHeader("Authorization: Token <TOKEN>")
   .build();
@@ -257,12 +261,12 @@ curl_setopt_array($curl, array(
   CURLOPT_FOLLOWLOCATION => true,
   CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
   <% if(true){ %>CURLOPT_CUSTOMREQUEST => '<%- operation.operation.toUpperCase() %>',<% }; -%>
-  <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+  <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   CURLOPT_POSTFIELDS => '<%- JSON.stringify(operation.request.example, null, 2) %>',<% }; %>
   <% if(true){ %>CURLOPT_HTTPHEADER => array(<% }; -%>
-    <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+    <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
     'Content-Type: application/json',<% }; -%>
-    <% if(operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
+    <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
     'Accept: application/json',<% }; %>
     'Authorization: Token <TOKEN>'
   ),
@@ -275,8 +279,8 @@ echo $response;
 \`\`\`
 
     </CodeGroup>
-    
-    <% if(operation.response){ %>
+
+    <%_ if (operation.response){ %>
     <CodeGroup title="Response">
 \`\`\`json {{ title: 'Example' }}
 <%- JSON.stringify(operation.response.example, null, 2) %>
@@ -285,8 +289,8 @@ echo $response;
 <%- JSON.stringify(operation.response.schema, null, 2) %>
 \`\`\`
     </CodeGroup>
-    <% }; %>
- 
+    <%_ }; %>
+
   </Col>
 </Row>
 
