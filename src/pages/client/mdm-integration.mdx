@@ -52,6 +52,7 @@ Include only the keys you mean to pin. A key you set is locked, even when you se
 | Stop users changing Netbird's settings | [`disableUpdateSettings`](#disableUpdateSettings) to `true` | Users can still connect, disconnect, and sign in. Every settings change, in the app or on the command line, is refused. |
 | Stop users adding a second profile, for example to reach a personal Netbird account | [`disableProfiles`](#disableProfiles) to `true` | Users can still use their current profile as normal, and sign out and in to a different account; see the [`managementURL`](#managementURL) note. |
 | Make sure users keep the networks and exit node you assign | [`disableNetworks`](#disableNetworks) to `true` | Users can still use the assigned networks and exit node, but cannot turn them off. To send all internet traffic through an exit node, keep **Auto Apply** enabled on it in the dashboard (the default). |
+| Same, but let users see which networks and exit node are active | [`lockNetworks`](#lockNetworks) to `true` | The **Resources** tab and the exit node switcher stay visible, with every toggle locked. |
 | Give non-technical users a simpler app | [`disableAdvancedView`](#disableAdvancedView) to `true` | Users can still do everything except open the **Peers** and **Resources** lists. |
 | Lock the app down completely, for example on shared or kiosk devices | all four to `true` | Users can still connect and disconnect, and nothing else. |
 
@@ -142,7 +143,7 @@ Start from the column that matches the device group, then add or remove keys for
 | `disableServerRoutes` | ✓ | ✓ | never |
 | `blockInbound` | optional | ✓ | never |
 | `allowRemoteJobs` and `debugBundleUploadURL` | optional | optional | optional |
-| `disableNetworks` | optional | ✓ | not needed |
+| `disableNetworks` or `lockNetworks` | optional | ✓ | not needed |
 | `disableAdvancedView` | optional | ✓ | not needed |
 | `disableAutoConnect: false` (always connect at boot) | not needed | ✓ | ✓ |
 | `disableFirewall` | not needed | not needed | never |
@@ -201,7 +202,7 @@ Every other key enforces. Think of those keys as **a set of pinned switches**. E
 On Windows and macOS, the client daemon reads the policy at startup and again every minute. Each time:
 
 1. **It applies the policy on top of every other configuration layer.** Defaults, the on-disk profile, environment variables, and CLI or app input all apply first; the policy is applied last and wins. A policy also overrides the service-install flags `--disable-update-settings`, `--disable-profiles`, and `--disable-networks`: pushing `disableNetworks: false` re-enables network selection even on a device installed with `--disable-networks`. The one exception is `lazyConnection`, which sets things up rather than enforces: the `NB_LAZY_CONN` environment variable takes precedence over it. The `forceRelay` key enforces, so it wins over `NB_FORCE_RELAY`.
-2. **It locks the pinned settings.** A request that tries to change a pinned setting to a different value, from the desktop app, the CLI (`netbird login --flag`, or `netbird up --flag` on a disconnected client) or the daemon API, is rejected as a whole with `fields managed by MDM cannot be modified: [<keys>]`. None of its other fields are applied either. A request that repeats the pinned value is accepted, because it changes nothing. These locks read the policy file on every request, so they apply as soon as the file changes; the `disableUpdateSettings`, `disableProfiles`, and `disableNetworks` gates apply at the next reload. Some keys only change what the desktop app shows or does, and are never a reason to reject a request: [`disableAutostart`](#disableAutostart), [`disableAdvancedView`](#disableAdvancedView), [`keepConnectedOnQuit`](#keepConnectedOnQuit), and the [default keys](#default-keys).
+2. **It locks the pinned settings.** A request that tries to change a pinned setting to a different value, from the desktop app, the CLI (`netbird login --flag`, or `netbird up --flag` on a disconnected client) or the daemon API, is rejected as a whole with `fields managed by MDM cannot be modified: [<keys>]`. None of its other fields are applied either. A request that repeats the pinned value is accepted, because it changes nothing. These locks read the policy file on every request, so they apply as soon as the file changes; the `disableUpdateSettings`, `disableProfiles`, `disableNetworks`, and `lockNetworks` gates apply at the next reload. Some keys only change what the desktop app shows or does, and are never a reason to reject a request: [`disableAutostart`](#disableAutostart), [`disableAdvancedView`](#disableAdvancedView), [`keepConnectedOnQuit`](#keepConnectedOnQuit), and the [default keys](#default-keys).
 3. **It never writes policy values into the profile.** The on-disk profile keeps the device's own settings. When you remove a key from the policy, the setting falls back to that on-disk value on the next reload and becomes editable again, with nothing left behind. The [default keys](#default-keys) are the exception by design: the desktop app saves the value it applied as the user's own preference, which the user can then change.
 
 When a reload finds that the policy has changed, the client restarts its connection to apply it. Expect a brief interruption on every policy change (typically a second or two), and plan larger changes outside working hours. This includes a change to a key only the desktop app uses, such as `defaultLanguage`: the connection restarts even though nothing about it changed. The desktop app then shows a notification: **Netbird settings updated**, "Your Netbird configuration was updated by your IT policy."
@@ -251,7 +252,7 @@ A policy pins the client's configuration. It does not make the tunnel mandatory:
 
 ## Policy keys reference
 
-The client recognizes 53 keys. They are grouped below by the job they do, starting with the ones nearly every rollout needs. A key that has no meaning on a platform (for example `allowServerSSH` on iOS) is ignored there, so one payload is safe to send to every platform.
+The client recognizes 54 keys. They are grouped below by the job they do, starting with the ones nearly every rollout needs. A key that has no meaning on a platform (for example `allowServerSSH` on iOS) is ignored there, so one payload is safe to send to every platform.
 
 Key names are camelCase in plist and app-configuration payloads. On Windows, the registry value names and the Group Policy templates use PascalCase (`ManagementURL`, `BlockInbound`); both forms are recognized, and names are matched without regard to case. In the Group Policy editor, each policy is named after its key in plain words, such as **Block inbound** for `blockInbound`.
 
@@ -291,11 +292,12 @@ These keys decide how much of the app a user can touch. The user device baseline
 | <span id="disableUpdateSettings"></span>`disableUpdateSettings` | boolean | Read-only mode. Every request that would change a setting is rejected, from the app or the CLI (`netbird login --flag`, or `netbird up --flag` on a disconnected client). Connecting, disconnecting, and signing in again still work, because they change no settings. |
 | <span id="disableProfiles"></span>`disableProfiles` | boolean | Hides profile management in the app and rejects creating, renaming, removing, or switching [profiles](/client/profiles). The device stays on its current profile. |
 | <span id="disableNetworks"></span>`disableNetworks` | boolean | Stops the user changing which networks and exit node the device uses. Networks and exit nodes **keep working**: the device still reaches the resources and exit node the dashboard assigns to it. Only the choice is taken away. The app hides the exit node switcher and the **Resources** tab, and `netbird networks list`, `select`, and `deselect` are rejected. From client v0.87.0 the device drops any selection the user saved before the policy arrived and uses the networks and exit node the dashboard assigns; older clients keep the saved selection. |
+| <span id="lockNetworks"></span>`lockNetworks` | boolean | Like `disableNetworks`, but the app keeps showing the **Resources** tab and the exit node switcher, so users can see what the device uses. Every toggle is locked, and `netbird networks select` and `deselect` are rejected; `netbird networks list` works. Wins over `disableNetworks` when both are `true`. Windows and macOS, from client v0.87.0. |
 | <span id="disableAdvancedView"></span>`disableAdvancedView` | boolean | Removes **Advanced View** from the desktop app's menu, along with its **Peers** and **Resources** tabs: the list of peers this device can see, with each connection's details, and the list of network resources. A user already in that view is switched back to the simple view. On iOS it hides the Advanced section. It only changes what the app shows: no setting is locked, and no request is rejected because of it. |
 | `allowGroups` | string | Let only the listed groups connect to the daemon socket. Overrides `--allow-group`. An empty value removes the restriction. On macOS, set one `gid:<id>` value. On Windows, set comma-separated `sid:<SID>` values. See [Restrict daemon access to a group](/client/profile-ownership#restrict-daemon-access-to-a-group). |
 
 - **`disableUpdateSettings` covers settings no key names.** The DNS, firewall, interface, and SSH sub-options have no key of their own, so the only way to stop users changing them is read-only mode. On a device with `disableUpdateSettings: true`, an administrator who needs to change one of those settings has to lift the policy first.
-- **`disableNetworks` plus an exit node pins the device to that exit node.** With an exit node that has **Auto Apply** enabled, the exit node is applied automatically and the user cannot deselect it. See [Enforcing the exit node on managed devices](/manage/exit-nodes/auto-apply-and-client-selection#enforce-an-exit-node-on-managed-devices) for the full recipe, including what happens to a selection the user saved before the policy arrived.
+- **`disableNetworks` or `lockNetworks` plus an exit node pins the device to that exit node.** With an exit node that has **Auto Apply** enabled, the exit node is applied automatically and the user cannot deselect it. See [Enforcing the exit node on managed devices](/manage/exit-nodes/auto-apply-and-client-selection#enforce-an-exit-node-on-managed-devices) for the full recipe, including what happens to a selection the user saved before the policy arrived.
 
 ### Device exposure keys
 
@@ -485,6 +487,9 @@ On a connected client, `netbird up` ignores its flags, whether or not a policy i
 
 **A user gets `network selection is disabled by the administrator`.**
 `disableNetworks` is on, or the service was installed with `--disable-networks`.
+
+**A user gets `fields managed by MDM cannot be modified: [lockNetworks]` from `netbird networks select` or `deselect`.**
+`lockNetworks` is on. The user can list the networks but not change the selection.
 
 **Lazy connections do not follow the policy.**
 The `NB_LAZY_CONN` environment variable is set on the device, and it takes precedence over `lazyConnection`. Remove it from the service environment.
