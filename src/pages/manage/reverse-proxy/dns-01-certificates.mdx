@@ -25,6 +25,8 @@ DNS-01 is built in for three DNS providers: Cloudflare, AWS Route 53, and Google
 
 ## Enable DNS-01
 
+If you installed with the quickstart script, follow [Switch an existing deployment](#switch-an-existing-deployment).
+
 Set these environment variables on the proxy container:
 
 | Variable | Description | Default |
@@ -38,17 +40,23 @@ Set these environment variables on the proxy container:
 
 The other ACME variables keep their meaning: `NB_PROXY_ACME_DIRECTORY` selects the certificate authority, and `NB_PROXY_ACME_EAB_KID` with `NB_PROXY_ACME_EAB_HMAC_KEY` configure External Account Binding. With `dns-01`, the two EAB variables must be set together or the proxy refuses to start.
 
-The credentials for the DNS provider come from the provider's own environment variables, shown in [DNS provider credentials](#dns-provider-credentials). They are read once at startup, so restart the proxy after rotating them.
+The credentials for the DNS provider come from the provider's own environment variables, shown in [DNS provider credentials](#dns-provider-credentials). They are read once at startup. After you replace a credential file, run `docker compose restart proxy`. After you change `proxy.env` or `docker-compose.yml`, run `docker compose up -d proxy`, because a restart does not apply those changes.
 
 The proxy refuses to start when `dns-01` is selected without a provider, with an unknown provider, or without credentials. That check does not verify permissions: a token that cannot edit the zone shows up at the first order as a failed certificate and a warning in the proxy log.
 
 <Note>
 For a first test, point the proxy at the Let's Encrypt staging environment to stay clear of production rate limits: `NB_PROXY_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`. Staging certificates are not trusted by browsers. When you switch back to production, the proxy replaces the staging certificates automatically.
+
+Start with staging if you use AWS Route 53 or Google Cloud DNS, which have not been tested against the live provider APIs yet.
 </Note>
 
 ## DNS provider credentials
 
 Plain environment values are visible to anyone who can inspect the container. Where the provider supports it, pass the credential as a file, such as a Docker or Kubernetes secret.
+
+<Warning>
+The proxy container runs as an unprivileged user (uid `1000`), and Docker Compose mounts credential files with the owner and mode they have on the host. Make each file readable by that user, for example with `sudo chown 1000 <file>` and `sudo chmod 400 <file>`. A file that only root can read, such as a token file set up for Traefik, counts as a missing credential and the proxy does not start.
+</Warning>
 
 ### Cloudflare
 
@@ -142,6 +150,45 @@ services:
 
 On Compute Engine or GKE with Workload Identity, or anywhere Application Default Credentials are configured (`GOOGLE_APPLICATION_CREDENTIALS`), leave out `GCE_SERVICE_ACCOUNT_FILE`. `GCE_PROJECT` can then also be left out when the metadata server provides the project.
 
+## Switch an existing deployment
+
+Updating the proxy image does not turn on DNS-01. The quickstart script writes `NB_PROXY_ACME_CHALLENGE_TYPE=tls-alpn-01` to `proxy.env`, and the proxy keeps using that challenge until you change it.
+
+The switch applies to every domain the proxy serves. If you use custom domains in zones your DNS credential cannot write to, read [Custom domains](#custom-domains) first, because their certificates stop renewing without a delegated challenge.
+
+1. Create the credential for your DNS provider, as described in [DNS provider credentials](#dns-provider-credentials).
+
+2. In `proxy.env`, change the challenge type and add the provider and its credential. Leave the other lines as they are. For Cloudflare:
+
+   ```bash
+   NB_PROXY_ACME_CHALLENGE_TYPE=dns-01
+   NB_PROXY_ACME_DNS_PROVIDER=cloudflare
+   CLOUDFLARE_DNS_API_TOKEN=<api-token>
+   ```
+
+   To pass the token as a file instead, leave out the last line and add `CLOUDFLARE_DNS_API_TOKEN_FILE` and the `secrets` entries from the [Cloudflare example](#cloudflare) to `docker-compose.yml`. If your `proxy` service has no `proxy.env` and lists its settings under `environment:`, as in the [Enterprise](/selfhosted/enterprise/getting-started) stack, make the changes there.
+
+3. Update the image and recreate the container:
+
+   ```bash
+   docker compose pull proxy
+   docker compose up -d proxy
+   ```
+
+4. Confirm that the proxy uses the new challenge:
+
+   ```bash
+   docker compose logs proxy | grep 'ACME DNS-01 challenge enabled'
+   ```
+
+For a proxy started with `docker run`, remove the container and run the same command again with the new variables added as `-e` options. Keep the same certificate volume and proxy token.
+
+You don't need to create TXT records or delete existing certificates. The proxy manages the challenge records, and services keep their current certificates until the new ones are issued. Keep the DNS records that point your service domains at the proxy.
+
+<Note>
+This changes only the certificates the proxy issues. In quickstart and Enterprise deployments, Traefik issues the certificate for the dashboard and management domain with its own `tls-alpn-01` challenge, which still needs port 443 to be reachable from the internet. To use DNS-01 there too, change the `traefik` service as described in [Traefik cannot issue a TLS certificate behind Cloudflare's proxy](/selfhosted/enterprise/getting-started#traefik-cannot-issue-a-tls-certificate-behind-cloudflares-proxy).
+</Note>
+
 ## Wildcard certificates
 
 By default a service domain such as `app.proxy.example.com` is covered by one certificate for `*.proxy.example.com`, which all sibling services share. Compared with one certificate per service, this means:
@@ -152,11 +199,9 @@ By default a service domain such as `app.proxy.example.com` is covered by one ce
 
 A wildcard covers exactly one label: `a.b.proxy.example.com` is not covered by `*.proxy.example.com` and gets `*.b.proxy.example.com`. The proxy never orders a wildcard for a public suffix or a top-level domain. A name such as `user.github.io` gets a certificate for the exact name.
 
-Set `NB_PROXY_ACME_DNS_WILDCARD=false` for one certificate per service domain.
-
-<Note>
 A service that already has a certificate under its own name in the certificate directory, for example after a switch from `tls-alpn-01`, keeps serving it until its wildcard is issued. That certificate is not renewed, so check the proxy log if the wildcard order keeps failing.
-</Note>
+
+Set `NB_PROXY_ACME_DNS_WILDCARD=false` for one certificate per service domain.
 
 <Warning>
 With per-service certificates and a wildcard DNS record such as `*.proxy.example.com` pointing at the proxy, each challenge record is created below a name that only exists through that wildcard. On DNS hosts that apply the standard wildcard rules (RFC 4592), a name with records below it stops matching the wildcard while the challenge record exists, so the service briefly stops resolving. Cloudflare keeps answering from the wildcard. Keep the default wildcard certificates unless you have tested this with your DNS host.
@@ -200,7 +245,7 @@ Each certificate issued over DNS-01 records the ACME directory it came from. Aft
 
 ## Multiple proxy instances
 
-Instances that share `NB_PROXY_CERTIFICATE_DIRECTORY` share the account key and the certificates. `NB_PROXY_CERT_LOCK_METHOD` coordinates them as it does for the other challenge types: one instance orders or renews each certificate and the others load it from the shared directory. See [Running Multiple Proxy Instances](/selfhosted/maintenance/scaling/multiple-proxy-instances).
+Instances that share `NB_PROXY_CERTIFICATE_DIRECTORY` share the account key and the certificates. `NB_PROXY_CERT_LOCK_METHOD` coordinates them as it does for the other challenge types: one instance orders or renews each certificate and the others load it from the shared directory. Instances with separate certificate directories each order their own copy of the same certificate. See [Running Multiple Proxy Instances](/selfhosted/maintenance/scaling/multiple-proxy-instances).
 
 ## Tuning
 
@@ -214,7 +259,9 @@ Each provider reads optional variables for the TXT record TTL and the propagatio
 
 ## Troubleshooting
 
-**The proxy exits at startup.** The error names what is missing: the DNS provider, or the provider's credentials.
+**The proxy exits at startup.** The error names what is missing: the DNS provider, or the provider's credentials. If you pass a Cloudflare token as a file and the error says the credentials are missing, check that the path is correct and that uid `1000` can read the file. The proxy logs the read error itself only at the `debug` level.
+
+**The proxy still uses `tls-alpn-01`.** If the log has no `ACME DNS-01 challenge enabled` line, either the image is too old to support DNS-01, or the container was restarted instead of recreated after the change. Run `docker compose pull proxy` and `docker compose up -d proxy`.
 
 **Services stay in `certificate_pending` or move to `certificate_failed`.** Check the proxy log for the order that failed:
 
