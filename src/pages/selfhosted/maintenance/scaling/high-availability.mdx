@@ -1,15 +1,16 @@
 # Running a Highly Available Self-Hosted Deployment
 
+import { HighAvailability } from '@/components/diagrams/Services'
 import {Note, Warning} from "@/components/mdx";
 
-A single NetBird server works well for many deployments, but production environments may need to remain available when an individual host or service instance fails. A highly available deployment removes those single points of failure by spreading services across separate failure domains and routing traffic to healthy instances.
+A single Netbird server works well for many deployments, but production environments may need to remain available when an individual host or service instance fails. A highly available deployment removes those single points of failure by spreading services across separate failure domains and routing traffic to healthy instances.
 
-NetBird Enterprise supports **active-active high availability (HA)** for Management and Signal. This guide shows how to move an existing self-hosted deployment to that mode: Management, Signal, and Relay run as independent pools: Management and Signal behind load balancers, and Relay with an address of its own for every instance. PostgreSQL, Redis, and NATS provide the shared state that lets a healthy Management or Signal instance continue serving traffic when another instance fails.
+Netbird Enterprise supports **active-active high availability (HA)** for Management and Signal. This guide shows how to move an existing self-hosted deployment to that mode: Management, Signal, and Relay run as independent pools: Management and Signal behind load balancers, and Relay with an address of its own for every instance. PostgreSQL, Redis, and NATS provide the shared state that lets a healthy Management or Signal instance continue serving traffic when another instance fails.
 
 Use this guide when you need to tolerate the loss of a Management, Signal, Relay, or NATS node and perform rolling upgrades with minimal disruption. It assumes an existing Enterprise deployment that already uses PostgreSQL. For a distributed deployment without active-active Management and Signal, see [Splitting Your Self-Hosted Deployment](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment).
 
 <Note>
-    Active-active HA for Management and Signal requires a NetBird Enterprise commercial license. Pricing and license details are on the
+    Active-active HA for Management and Signal requires a Netbird Enterprise commercial license. Pricing and license details are on the
     [on-prem pricing page](https://netbird.io/pricing#on-prem).
 </Note>
 
@@ -44,8 +45,8 @@ This guide uses these public service URLs:
 | Service | Example URL | Used by |
 |---|---|---|
 | Management | `https://netbird.example.com` | Dashboard, Management API, Management gRPC, and OAuth |
-| Signal | `https://signal.example.com` | NetBird peers for signaling |
-| Relay | One per instance, e.g. `rels://us-1.relay.example.com:443` and `rels://eu-1.relay.example.com:443`. With the geo-DNS option, also a shared `rels://relay.example.com:443`. | NetBird peers that need relay connectivity |
+| Signal | `https://signal.example.com` | Netbird peers for signaling |
+| Relay | One per instance, e.g. `rels://us-1.relay.example.com:443` and `rels://eu-1.relay.example.com:443`. With the geo-DNS option, also a shared `rels://relay.example.com:443`. | Netbird peers that need relay connectivity |
 
 The Management URL can remain the URL used by your existing deployment. If you change it, update the dashboard environment to use the new Management API and gRPC endpoints; see [Dashboard environment configuration](/selfhosted/maintenance/configuration-files#dashboardenv). The dashboard itself is stateless and can be served behind the Management load balancer or separately, as long as browsers can reach the configured Management URL.
 
@@ -59,57 +60,15 @@ A highly available deployment has three service pools. They have different conne
 
 If you use traffic events, two more services run alongside the Management pool: a flow receiver and a flow enricher. See [Deploy the flow receiver and enricher](#deploy-the-flow-receiver-and-enricher).
 
-The pools depend on the following shared infrastructure:
+Every Management replica connects to PostgreSQL, Redis, and NATS. Every Signal replica connects to the same NATS cluster.
 
 - **NATS cluster:** Routes cross-instance Signal messages, distributes dynamic configuration (log level and rate limits), and carries the traffic-flow event stream. Quorum is mandatory. Loss of quorum stalls cross-instance signaling.
-- **PostgreSQL HA endpoint:** Stores durable Management data, including accounts, peers, policies, OAuth state, and integrations. It is operator-managed. NetBird treats it as an opaque connection string and expects failover to happen transparently behind the DSN.
+- **PostgreSQL HA endpoint:** Stores durable Management data, including accounts, peers, policies, OAuth state, and integrations. It is operator-managed. Netbird treats it as an opaque connection string and expects failover to happen transparently behind the DSN.
 - **Redis HA endpoint:** Stores ephemeral cache data, including OAuth PKCE verifiers, peer cache data, and dynamic configuration. It is operator-managed. Losing Redis interrupts in-flight OAuth flows but does not break running peer connections.
 
 The Management and Signal pools each use one stable URL backed by load-balanced instances, so adding or removing one of their instances is transparent to peers. The Relay pool is reached by each instance's own address instead.
 
-```mermaid
-flowchart TB
-    Peers[NetBird Peers]
-
-    LBM[Load Balancer<br/>netbird.example.com]
-    LBS[Load Balancer<br/>signal.example.com]
-
-    subgraph Mgmt[Management pool: Enterprise]
-        M1[Management 1]
-        M2[Management 2]
-    end
-
-    subgraph Sig[Signal pool: Enterprise]
-        S1[Signal 1]
-        S2[Signal 2]
-    end
-
-    subgraph Rel[Relay pool]
-        R1[Relay us-1<br/>us-1.relay.example.com]
-        R2[Relay eu-1<br/>eu-1.relay.example.com]
-    end
-
-    subgraph NATSC[NATS cluster: 3 nodes with JetStream]
-        N1[nats-1]
-        N2[nats-2]
-        N3[nats-3]
-    end
-
-    PG[(PostgreSQL HA<br/>operator-managed)]
-    RD[(Redis HA endpoint<br/>operator-managed)]
-
-    Peers --> LBM
-    Peers --> LBS
-    Peers -.->|relay traffic, direct to each instance| R1 & R2
-
-    LBM --> M1 & M2
-    LBS --> S1 & S2
-
-    M1 & M2 --> PG
-    M1 & M2 --> RD
-    M1 & M2 --> NATSC
-    S1 & S2 --> NATSC
-```
+<HighAvailability />
 
 The two load balancers can be independent load balancers, frontends on one shared load balancer, or managed load-balancer resources. Choose the model that fits your infrastructure. Management and Signal must each be reached through one stable URL with at least two backend instances and a load balancer that can fail over within seconds.
 
@@ -119,24 +78,24 @@ In single-node mode, the Signal service keeps peer connection state in memory an
 
 ## Prerequisites
 
-- An active **NetBird Enterprise commercial license**.
+- An active **Netbird Enterprise commercial license**.
 - At least **2 enterprise Management instances**, on separate failure domains.
 - At least **2 enterprise Signal instances**, on separate failure domains.
 - At least **2 Relay instances**, on separate failure domains.
-- At least **3 NATS instances** for the coordination cluster, on separate failure domains. NATS can colocate with NetBird hosts, but the 3 NATS instances must be on different failure domains.
+- At least **3 NATS instances** for the coordination cluster, on separate failure domains. NATS can colocate with Netbird hosts, but the 3 NATS instances must be on different failure domains.
 - A **load balancer** for the Management and Signal pools. These can be two independent load balancers, two frontends on one shared load balancer, or two managed load-balancer resources, as long as each pool is reachable through a single stable URL. Both require HTTP/2 + gRPC support. The Relay pool does not use a load balancer.
 - Public **FQDNs** for Management and Signal, for example `netbird.example.com` and `signal.example.com`, each resolving to its load balancer. One more per Relay instance, for example `us-1.relay.example.com` and `eu-1.relay.example.com`, each resolving to that instance. With the geo-DNS option, also a shared `relay.example.com`.
 - Permissions to deploy services, mount configuration and secrets, expose network ports, manage DNS records, and register instances with the load balancers in your environment.
 
 ## Step 1: Make PostgreSQL highly available
 
-NetBird treats PostgreSQL as an opaque connection string. You give it a DSN; NetBird makes no assumptions about replication, failover, or topology behind that DSN. PostgreSQL HA is your responsibility.
+Netbird treats PostgreSQL as an opaque connection string. You give it a DSN; Netbird makes no assumptions about replication, failover, or topology behind that DSN. PostgreSQL HA is your responsibility.
 
-### What NetBird requires
+### What Netbird requires
 
-- **A single, stable connection endpoint** that survives node failure. NetBird does not implement read replicas, partitioning, or client-side connection pooling against a list of hosts.
-- **Read-write access** on every store DSN. NetBird writes on every store; a read-only replica is not sufficient.
-- All three NetBird stores (`server.store`, `server.activityStore`, `server.authStore`) configured with PostgreSQL DSNs. They can point at the same database/instance or at separate ones, depending on your isolation requirements.
+- **A single, stable connection endpoint** that survives node failure. Netbird does not implement read replicas, partitioning, or client-side connection pooling against a list of hosts.
+- **Read-write access** on every store DSN. Netbird writes on every store; a read-only replica is not sufficient.
+- All three Netbird stores (`server.store`, `server.activityStore`, `server.authStore`) configured with PostgreSQL DSNs. They can point at the same database/instance or at separate ones, depending on your isolation requirements.
 - **TLS** is recommended (`sslmode=require` in the DSN).
 
 ### Common HA patterns
@@ -151,7 +110,7 @@ For the full PostgreSQL high-availability documentation, see [PostgreSQL: High A
 
 ### If your current PostgreSQL is not HA
 
-If your current PostgreSQL deployment is not highly available, move it behind an HA endpoint before adding multiple Management replicas. Use the database platform your organization already trusts, such as a managed PostgreSQL service, a Patroni or Stolon cluster, `pg_auto_failover`, or another standard HA pattern. NetBird only depends on the endpoint behavior, so the implementation can follow your existing database operations model. Whichever approach you choose, the constraints below apply.
+If your current PostgreSQL deployment is not highly available, move it behind an HA endpoint before adding multiple Management replicas. Use the database platform your organization already trusts, such as a managed PostgreSQL service, a Patroni or Stolon cluster, `pg_auto_failover`, or another standard HA pattern. Netbird only depends on the endpoint behavior, so the implementation can follow your existing database operations model. Whichever approach you choose, the constraints below apply.
 
 <Warning>
     The encryption key configured as `server.store.encryptionKey` must remain **byte-identical** before and after
@@ -193,24 +152,24 @@ The full `config.yaml` is assembled in [Step 7](#step-7-configure-and-deploy-the
 
 ## Step 2: Set up a Redis HA endpoint
 
-NetBird uses Redis as a shared cache across the Management pool. Redis does not hold persistent NetBird state. If Redis becomes unavailable, in-flight OAuth flows fail until it returns. Established peer connections continue working because they do not query Redis for every message.
+Netbird uses Redis as a shared cache across the Management pool. Redis does not hold persistent Netbird state. If Redis becomes unavailable, in-flight OAuth flows fail until it returns. Established peer connections continue working because they do not query Redis for every message.
 
-### What NetBird requires
+### What Netbird requires
 
-NetBird connects to Redis as a **single standalone instance** using one URL and the standard Redis protocol. The URL must point to a stable endpoint that handles failover internally. NetBird does not negotiate failover itself.
+Netbird connects to Redis as a **single standalone instance** using one URL and the standard Redis protocol. The URL must point to a stable endpoint that handles failover internally. Netbird does not negotiate failover itself.
 
 - **URL schemes:** `redis://` or `rediss://` (TLS). TLS is strongly recommended for any network-traversing traffic.
-- **One URL only.** NetBird does not accept a list of hosts and does not perform client-side failover. Whatever sits behind the URL is responsible for failover.
-- **No cluster-aware or Sentinel-aware behavior.** NetBird does not negotiate the [Redis Cluster](https://redis.io/docs/management/scaling/) protocol (MOVED redirects, slot-aware routing) or the [Redis Sentinel](https://redis.io/docs/management/sentinel/) discovery protocol. The endpoint must look like a standard standalone Redis instance from NetBird's side.
+- **One URL only.** Netbird does not accept a list of hosts and does not perform client-side failover. Whatever sits behind the URL is responsible for failover.
+- **No cluster-aware or Sentinel-aware behavior.** Netbird does not negotiate the [Redis Cluster](https://redis.io/docs/management/scaling/) protocol (MOVED redirects, slot-aware routing) or the [Redis Sentinel](https://redis.io/docs/management/sentinel/) discovery protocol. The endpoint must look like a standard standalone Redis instance from Netbird's side.
 
 ### What works for HA
 
 | Approach | Works? | Notes |
 |---|---|---|
 | **Managed Redis with a single primary endpoint**: AWS ElastiCache for Redis (cluster mode **disabled** / replication group with replicas), GCP Memorystore for Redis (Standard tier), Azure Cache for Redis (Standard or Premium tier without clustering), Upstash Redis (regional), Redis Enterprise Cloud (active-passive) | **Yes** | Easiest path. The service exposes one DNS name and handles failover internally. The DNS name follows the new primary automatically. |
-| **Self-hosted Redis Sentinel + TCP proxy** (HAProxy with a Sentinel-aware backend selector, Nginx `stream` module, or a keepalived-managed VIP that follows the Sentinel-elected master) | **Yes** | Sentinel elects the primary. The TCP proxy exposes one stable address that forwards to the current primary. NetBird connects to the proxy and does not communicate with Sentinel. |
-| **Redis Cluster (cluster mode enabled, multi-shard)** even with a single-VIP front door | **No** | NetBird keys can hash to different cluster slots. Only keys served by the shard behind the VIP are reachable. Other reads and writes fail with `MOVED` errors that NetBird cannot follow. |
-| **Multiple Redis URLs** (round-robin DNS, comma-separated list, etc.) | **No** | NetBird takes a single URL string. Failover must be transparent below the URL, not negotiated client-side. |
+| **Self-hosted Redis Sentinel + TCP proxy** (HAProxy with a Sentinel-aware backend selector, Nginx `stream` module, or a keepalived-managed VIP that follows the Sentinel-elected master) | **Yes** | Sentinel elects the primary. The TCP proxy exposes one stable address that forwards to the current primary. Netbird connects to the proxy and does not communicate with Sentinel. |
+| **Redis Cluster (cluster mode enabled, multi-shard)** even with a single-VIP front door | **No** | Netbird keys can hash to different cluster slots. Only keys served by the shard behind the VIP are reachable. Other reads and writes fail with `MOVED` errors that Netbird cannot follow. |
+| **Multiple Redis URLs** (round-robin DNS, comma-separated list, etc.) | **No** | Netbird takes a single URL string. Failover must be transparent below the URL, not negotiated client-side. |
 
 ### Recommended path
 
@@ -218,10 +177,10 @@ NetBird connects to Redis as a **single standalone instance** using one URL and 
 - **If you self-host:** Redis Sentinel + TCP proxy is the right pattern. See the [Redis Sentinel documentation](https://redis.io/docs/management/sentinel/) for Sentinel setup. For the proxy layer, HAProxy with a Sentinel-aware health check (or keepalived for an IP-level VIP) is the typical choice.
 
 <Warning>
-    If you accidentally point NetBird at a **cluster-mode Redis** (e.g. ElastiCache cluster mode enabled with
+    If you accidentally point Netbird at a **cluster-mode Redis** (e.g. ElastiCache cluster mode enabled with
     multiple shards), the deployment may appear to work at first because some keys happen to land on the
     accessible shard. It can then fail intermittently as other keys hash to inaccessible shards. Confirm your managed
-    Redis is in non-cluster mode before pointing NetBird at it.
+    Redis is in non-cluster mode before pointing Netbird at it.
 </Warning>
 
 ### What gets stored
@@ -250,9 +209,9 @@ The full `config.yaml` is assembled in [Step 7](#step-7-configure-and-deploy-the
 
 ## Step 3: Set up a NATS HA cluster
 
-NetBird uses NATS for coordination between Management and Signal instances. Like PostgreSQL and Redis, the NATS deployment is operator-owned: you can use a managed NATS service, a Kubernetes operator, or a self-hosted cluster, as long as it exposes the behavior NetBird requires.
+Netbird uses NATS for coordination between Management and Signal instances. Like PostgreSQL and Redis, the NATS deployment is operator-owned: you can use a managed NATS service, a Kubernetes operator, or a self-hosted cluster, as long as it exposes the behavior Netbird requires.
 
-### What NetBird requires
+### What Netbird requires
 
 - A **highly available NATS cluster** with at least three nodes across separate failure domains.
 - **JetStream enabled** with persistent storage.
@@ -263,7 +222,7 @@ NetBird uses NATS for coordination between Management and Signal instances. Like
 
 | NATS port | Purpose | Exposure |
 |---|---|---|
-| `4222/tcp` | Client connections from NetBird and Signal instances | Reachable from the Management and Signal pools |
+| `4222/tcp` | Client connections from Netbird and Signal instances | Reachable from the Management and Signal pools |
 | `6222/tcp` | Cluster routes (NATS to NATS) | Reachable between NATS nodes only, if you self-host the cluster |
 | `8222/tcp` | Monitoring / health endpoints | Internal observability, if enabled by your NATS deployment |
 
@@ -272,7 +231,7 @@ NetBird uses NATS for coordination between Management and Signal instances. Like
 | Pattern | Notes |
 |---|---|
 | **Managed NATS with JetStream** | Lowest operational burden. The provider is responsible for node placement, storage, upgrades, and failover. |
-| **NATS Kubernetes operator** | Good fit when NetBird runs in Kubernetes or your platform team already operates stateful services there. Use persistent volumes and spread pods across zones or nodes. |
+| **NATS Kubernetes operator** | Good fit when Netbird runs in Kubernetes or your platform team already operates stateful services there. Use persistent volumes and spread pods across zones or nodes. |
 | **Self-hosted NATS cluster** | Works well when you already operate VMs or bare-metal services. Place each node in a separate failure domain and back JetStream with persistent storage. |
 
 <Warning>
@@ -282,9 +241,9 @@ NetBird uses NATS for coordination between Management and Signal instances. Like
 
 ### Example: a self-hosted cluster with Docker Compose
 
-This example runs one NATS node per host, on three hosts: `nats-1.example.com`, `nats-2.example.com` and `nats-3.example.com`. A NATS node can share a host with a NetBird node or a Signal instance, but no host may run two NATS nodes.
+This example runs one NATS node per host, on three hosts: `nats-1.example.com`, `nats-2.example.com` and `nats-3.example.com`. A NATS node can share a host with a Netbird node or a Signal instance, but no host may run two NATS nodes.
 
-Generate two passwords, one for NetBird and Signal to connect with and one for the NATS nodes to connect to each other. Use hex, so they are safe inside URLs:
+Generate two passwords, one for Netbird and Signal to connect with and one for the NATS nodes to connect to each other. Use hex, so they are safe inside URLs:
 
 ```bash
 openssl rand -hex 24
@@ -322,7 +281,7 @@ cluster {
 }
 ```
 
-`client_advertise` is the address each node gives clients for reconnecting. Without it, a node in a container advertises its Docker-internal address, which NetBird and Signal cannot reach.
+`client_advertise` is the address each node gives clients for reconnecting. Without it, a node in a container advertises its Docker-internal address, which Netbird and Signal cannot reach.
 
 The second file, `docker-compose.yml`, is the same on every host:
 
@@ -363,7 +322,7 @@ curl -s http://127.0.0.1:8222/jsz | grep -E '"cluster_size"|"leader"'
 
 Each node answers `{"status":"ok"}`, reports `"cluster_size": 3` and names the same leader. Until all three have started, the nodes log `Error trying to connect to route` for the ones that are not up yet.
 
-NetBird and Signal connect as the `netbird` user, so the NATS URLs you give them carry the client password: `nats://netbird:<client password>@nats-1.example.com:4222`. Both write these URLs to their logs at startup, password included. Keep those logs as private as the configuration.
+Netbird and Signal connect as the `netbird` user, so the NATS URLs you give them carry the client password: `nats://netbird:<client password>@nats-1.example.com:4222`. Both write these URLs to their logs at startup, password included. Keep those logs as private as the configuration.
 
 This example does not configure TLS, so the passwords and all NATS traffic cross the network unencrypted. Keep NATS on a private network, or add TLS as described in the [NATS documentation](https://docs.nats.io/running-a-nats-service/configuration/securing_nats/tls).
 
@@ -371,7 +330,7 @@ The `nats` CLI commands below also need the credentials: add `--user netbird --p
 
 ### Traffic-flow stream
 
-NetBird expects the `traffic-events` JetStream stream to be available for traffic-flow events. Configure it with:
+Netbird expects the `traffic-events` JetStream stream to be available for traffic-flow events. Configure it with:
 
 | Setting | Value |
 |---|---|
@@ -433,7 +392,7 @@ Signal instances reference the same list via the `NATS_ENDPOINTS` environment va
 
 ## Step 4: Configure the load balancers
 
-Use the load balancer your organization already operates. NetBird works with any Layer 7 load balancer that supports HTTP/2 and gRPC, including HAProxy, NGINX, AWS Application Load Balancer, Google Cloud Load Balancing, Azure Application Gateway, and Envoy.
+Use the load balancer your organization already operates. Netbird works with any Layer 7 load balancer that supports HTTP/2 and gRPC, including HAProxy, NGINX, AWS Application Load Balancer, Google Cloud Load Balancing, Azure Application Gateway, and Envoy.
 
 <Warning>
 Do not let NetScaler terminate TLS in front of the Management and Signal replicas. Use TLS pass-through instead (see [With TLS pass-through](#with-tls-pass-through)). When NetScaler (CPX 14.1-73.30) terminates TLS, it drops the replicas' gRPC trailers, whether it forwards in cleartext (h2c) or re-encrypts (HTTP/2 over TLS). The trailers are the fields that end each response and carry the gRPC status code. Peers' Management and Signal connections then fail with `COMPRESSION_ERROR`. Deleting the `Trailer` response header (the header that announces the trailers) on NetScaler is not a fix: peers can then connect to Management and Signal, but every gRPC error reaches the peer as a success. For example, Management answers a new peer's first login with an error asking for the setup key; the peer sees a success instead, never sends the key, and cannot log in.
@@ -458,7 +417,7 @@ Common requirements for every pool:
 | **Connection draining on rolling upgrade** | When you remove a backend, the LB should let in-flight gRPC streams finish before tearing them down. |
 | **Generous idle timeout** | Management and Signal gRPC streams can be long-lived. Set the idle timeout above your peer-sync interval. Ten to 30 minutes is a comfortable range for both. |
 
-For the full set of paths and protocols NetBird exposes to each load balancer, see [Configuration Files Reference](/selfhosted/maintenance/configuration-files).
+For the full set of paths and protocols Netbird exposes to each load balancer, see [Configuration Files Reference](/selfhosted/maintenance/configuration-files).
 
 The Management check confirms that a replica is up and serving. It keeps returning 200 while PostgreSQL or Redis is unreachable, so monitor those separately.
 
@@ -468,7 +427,7 @@ If you're using a managed cloud load balancer, configure the equivalent of each 
 
 ### With TLS pass-through
 
-The load balancer forwards TCP (Layer 4) to each backend host. A reverse proxy such as Traefik on the backend host terminates TLS and routes requests to the NetBird replica and, on Management hosts, to the dashboard. On each Management replica, set `server.tls` to empty and `server.listenAddress` to `":80"`. On each Signal host, run Signal on port 10000 behind the proxy, with no certificate and no published port; [Step 6](#step-6-deploy-the-signal-pool) shows the compose change.
+The load balancer forwards TCP (Layer 4) to each backend host. A reverse proxy such as Traefik on the backend host terminates TLS and routes requests to the Netbird replica and, on Management hosts, to the dashboard. On each Management replica, set `server.tls` to empty and `server.listenAddress` to `":80"`. On each Signal host, run Signal on port 10000 behind the proxy, with no certificate and no published port; [Step 6](#step-6-deploy-the-signal-pool) shows the compose change.
 
 **Health checks.** Send each check over TLS with the pool's FQDN as the `Host` header. The reverse proxy routes by host name, so it answers a wrong or missing `Host` header with HTTP 404 or 400, and the check fails on a healthy backend. Set the `Host` header explicitly: some load balancers send the backend's IP address and port by default (NetScaler, for example).
 
@@ -760,7 +719,7 @@ server:
     Sensitive fields in PostgreSQL are encrypted with this key. If replicas use different values, they cannot read
     each other's records and the cluster can appear to corrupt data on every failover. Use a secret manager such as
     Vault, AWS Secrets Manager, SOPS, or sealed-secrets to keep the value synchronized. If you pass the key as
-    `NB_STORE_ENCRYPTION_KEY` instead (NetBird v0.83.0 and later), the variable overrides `encryptionKey`, so it must
+    `NB_STORE_ENCRYPTION_KEY` instead (Netbird v0.83.0 and later), the variable overrides `encryptionKey`, so it must
     hold the same value on every replica.
 </Warning>
 

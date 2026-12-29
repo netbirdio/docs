@@ -16,18 +16,29 @@ const withMDX = nextMDX({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    // Emit a self-contained server (.next/standalone) with a traced, minimal
-    // node_modules, so the Docker image ships just the server + static assets
-    // instead of the full source and dependency tree.
-    output: 'standalone',
     assetPrefix: undefined,
     reactStrictMode: true,
+    devIndicators: false,
+    // The proxy needs the original data URL prefix for client-side navigation.
+    webpack(config, { buildId, isServer, webpack }) {
+        if (isServer) {
+            config.plugins.push(new webpack.DefinePlugin({
+                'process.env.DOCS_BUILD_ID': JSON.stringify(buildId),
+            }))
+        }
+        return config
+    },
     pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
     redirects: async () => {
         return [
             {
+                source: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
+                permanent: true,
+            },
+            {
                 source: '/slack-url',
-                destination: 'https://join.slack.com/t/netbirdio/shared_invite/zt-4bkyz66cn-Bs~A8lAgIPii5bDl6QUXyA',
+                destination: '/help/community-support',
                 permanent: false,
             },
             {
@@ -348,7 +359,7 @@ const nextConfig = {
             },
             {
                 source: '/how-to/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -672,7 +683,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -775,7 +786,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -810,7 +821,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/by-scenario/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
