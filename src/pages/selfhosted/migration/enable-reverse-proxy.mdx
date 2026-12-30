@@ -41,7 +41,7 @@ Before starting, ensure you have:
 - **Latest Netbird images** - pull the latest version to ensure the management server and CLI support the reverse proxy feature and token creation
 - **A domain for the proxy** - preferably a dedicated domain such as `proxy.example.com`. It can share the Netbird server's domain, but that base hostname remains reserved for the dashboard and management server. Proxied services must use subdomains (e.g., `myapp.netbird.example.com`)
 - **Wildcard DNS capability** - ability to create a wildcard record such as `*.proxy.example.com` pointing to your server
-- **Port 443 accessible** - the proxy needs this for ACME TLS-ALPN-01 challenges (certificate provisioning)
+- **Port 443 accessible** - the proxy needs this for ACME TLS-ALPN-01 challenges (certificate provisioning). If Let's Encrypt cannot reach the port, use the [DNS-01 challenge](/manage/reverse-proxy/dns-01-certificates) instead
 - **The server can reach its own public IP** - the proxy runs its own Netbird client, and that client connects to Signal and the relay at your Netbird domain's public address, even when the proxy reaches the management server over the Docker network. If the firewall in front of the server does not route a connection from the server back to its own public IP (hairpin NAT), every proxied service returns `504 Gateway Timeout` and the proxy logs `failed connecting to Signal Service`. Resolving the Netbird domain to an internal address instead (split DNS) keeps the services working: the proxy still connects directly to peers inside your network, but its connections to peers outside your network go through the relay
 
 <Note>
@@ -797,11 +797,15 @@ The proxy is configured through environment variables (each one maps to an equiv
 | Variable | Required | Description | Default |
 |----------|----------|-------------|---------|
 | `NB_PROXY_ACME_CERTIFICATES` | No | Set to `true` to enable automatic TLS certificate provisioning via Let's Encrypt. | `false` |
-| `NB_PROXY_ACME_CHALLENGE_TYPE` | No | ACME challenge type: `tls-alpn-01` (port 443) or `http-01` (requires port 80). | `tls-alpn-01` |
+| `NB_PROXY_ACME_CHALLENGE_TYPE` | No | ACME challenge type: `tls-alpn-01` (port 443), `http-01` (requires port 80), or `dns-01` (no inbound port, see [DNS-01 Certificates](/manage/reverse-proxy/dns-01-certificates)). | `tls-alpn-01` |
+| `NB_PROXY_ACME_DNS_PROVIDER` | With `dns-01` | DNS provider for the `dns-01` challenge: `cloudflare`, `route53`, or `gcloud`. The provider's credentials are set through its own environment variables. | - |
+| `NB_PROXY_ACME_DNS_WILDCARD` | No | With `dns-01`, cover service domains with one wildcard certificate per parent domain. Set to `false` for one certificate per service domain. | `true` |
+| `NB_PROXY_ACME_DNS_FOLLOW_CNAME` | No | With `dns-01`, follow a CNAME at each `_acme-challenge` name, to delegate the challenge to another zone. | `false` |
+| `NB_PROXY_ACME_DNS_RESOLVERS` | No | With `dns-01`, comma-separated recursive resolvers (`host` or `host:port`) for the propagation check and CNAME lookups. | System resolvers |
 | `NB_PROXY_ACME_ADDRESS` | No | HTTP address for ACME `http-01` challenges. Only used when the challenge type is `http-01`. | `:80` |
 | `NB_PROXY_ACME_DIRECTORY` | No | ACME directory URL. Override to use a CA other than Let's Encrypt. | Let's Encrypt production |
 | `NB_PROXY_ACME_EAB_KID` | No | ACME External Account Binding key ID, for CAs that require EAB registration. | - |
-| `NB_PROXY_ACME_EAB_HMAC_KEY` | No | ACME External Account Binding HMAC key, for CAs that require EAB registration. | - |
+| `NB_PROXY_ACME_EAB_HMAC_KEY` | No | ACME External Account Binding HMAC key, for CAs that require EAB registration. With `dns-01`, set it together with `NB_PROXY_ACME_EAB_KID`. | - |
 
 ### Networking and forwarding
 
@@ -890,6 +894,7 @@ These rarely need changing; leave them unset unless you are tuning throughput.
 4. If using `http-01` challenge type, ensure port 80 is also accessible
 5. Ensure no geo-blocking is active on your firewall or CDN - Let's Encrypt validates from multiple global locations simultaneously, and blocking non-local IPs will cause validation to fail
 6. If you have an additional proxy or load balancer in front of Traefik, verify it supports the `acme-tls/1` ALPN protocol required by the `tls-alpn-01` challenge. Some providers (such as Cloudflare) may not pass through this protocol. If this is an issue, switch to `NB_PROXY_ACME_CHALLENGE_TYPE=http-01`
+7. If neither port can be reached from the internet, use the `dns-01` challenge, which validates through your DNS provider instead. See [DNS-01 Certificates](/manage/reverse-proxy/dns-01-certificates)
 
 For a full explanation of TLS-ALPN-01 requirements, see [TLS-ALPN-01 requirements](/manage/reverse-proxy#tls-alpn-01-requirements).
 

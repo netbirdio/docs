@@ -84,7 +84,7 @@ Before you start, make sure you have:
 - A **domain you control** that you can point at the server. You will configure an `A` record for `proxy-domain` and a wildcard `CNAME` from `*.proxy-domain` to `proxy-domain`.
 
 <Warning>
-    **Port 443 must be reachable from the public internet** for the default `tls-alpn-01` challenge. Let's Encrypt validates over port 443 with a special ALPN protocol. If your environment can't expose port 443 to Let's Encrypt's validation servers, switch to `http-01` (see [TLS configuration](#tls-configuration) below — that mode requires port 80 instead) or supply your own certificates. To run with **no public inbound ports at all**, issue certificates over DNS-01 and serve them statically — see [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound).
+    **Port 443 must be reachable from the public internet** for the default `tls-alpn-01` challenge. Let's Encrypt validates over port 443 with a special ALPN protocol. If your environment can't expose port 443 to Let's Encrypt's validation servers, switch to `http-01` (see [TLS configuration](#tls-configuration) below — that mode requires port 80 instead) or supply your own certificates. To run with **no public inbound ports at all**, use the built-in [DNS-01 challenge](/manage/reverse-proxy/dns-01-certificates) with Cloudflare, AWS Route 53, or Google Cloud DNS. For other DNS providers, issue certificates externally and serve them statically — see [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound).
 </Warning>
 
 ## Setup walkthrough
@@ -314,7 +314,8 @@ The most common adjustments:
 | Use Let's Encrypt with port 80 instead of port 443 | `NB_PROXY_ACME_CHALLENGE_TYPE=http-01` |
 | Provide your own certificate and key | unset `NB_PROXY_ACME_CERTIFICATES`, mount cert + key into `NB_PROXY_CERTIFICATE_DIRECTORY` (defaults: `tls.crt`, `tls.key`) |
 | Use a wildcard certificate for `*.proxy.company.com` | `NB_PROXY_WILDCARD_CERT_DIR=/certs/wildcard` |
-| Run with no public inbound ports (issue certs over DNS-01) | see [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound) |
+| Let the proxy issue certificates over DNS-01 (no inbound port, wildcard certificates) | `NB_PROXY_ACME_CHALLENGE_TYPE=dns-01`, see [DNS-01 Certificates](/manage/reverse-proxy/dns-01-certificates) |
+| Run with no public inbound ports and a DNS provider that is not built in | see [Private Proxy Without Public Inbound Ports](/use-cases/security/private-no-inbound) |
 
 ### Sharing certificates across replicas
 
@@ -391,7 +392,7 @@ Within roughly one heartbeat interval (60 seconds) of a revoke, every proxy regi
 |---------|--------------|-----|
 | Proxy logs show `Unauthenticated` immediately after start | Wrong or missing `NB_PROXY_TOKEN`, or token revoked | Generate a new token in the dashboard or API and restart with the new value |
 | Proxy logs show `cluster address ... is already in use` | Another account, or a management-wide self-hosted proxy on the same management, already owns this cluster domain | Pick a domain that no other account or management-wide proxy on this management is using — cluster domains are reserved across the management instance |
-| Service stuck in `certificate_pending` | ACME challenge cannot complete: ports blocked, DNS not propagated, or geo-blocking on validation traffic | Verify the cluster hostname's `A` record and wildcard `CNAME`. Allow validation traffic on port 443 with TLS passthrough for `tls-alpn-01`, or port 80 for `http-01`. See [TLS-ALPN-01 requirements](/manage/reverse-proxy#tls-alpn-01-requirements) |
+| Service stuck in `certificate_pending` | ACME challenge cannot complete: ports blocked, DNS not propagated, or geo-blocking on validation traffic | Verify the cluster hostname's `A` record and wildcard `CNAME`. Allow validation traffic on port 443 with TLS passthrough for `tls-alpn-01`, or port 80 for `http-01`. See [TLS-ALPN-01 requirements](/manage/reverse-proxy#tls-alpn-01-requirements). For `dns-01`, see [DNS-01 troubleshooting](/manage/reverse-proxy/dns-01-certificates#troubleshooting) |
 | Service stays in `tunnel_not_created` | Proxy can reach management but cannot reach the target peer over WireGuard | Confirm the target peer is online (`netbird status`) and policies allow connectivity from the proxy's embedded peer. The proxy creates one embedded peer per account on first service mapping |
 | Proxy disconnects roughly one minute after start | Token was revoked or expired (the heartbeat checks token validity every minute and tears down the gRPC stream when it fails) | Generate a new token, restart the proxy |
 | `Setup Self-Hosted Cluster` button greyed out | Account user lacks the `services:create` permission | Ask a Network Admin (or higher) to set up the cluster or grant the role |
