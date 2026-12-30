@@ -18,9 +18,24 @@ const withMDX = nextMDX({
 const nextConfig = {
     assetPrefix: undefined,
     reactStrictMode: true,
+    devIndicators: false,
+    // The proxy needs the original data URL prefix for client-side navigation.
+    webpack(config, { buildId, isServer, webpack }) {
+        if (isServer) {
+            config.plugins.push(new webpack.DefinePlugin({
+                'process.env.DOCS_BUILD_ID': JSON.stringify(buildId),
+            }))
+        }
+        return config
+    },
     pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
     redirects: async () => {
         return [
+            {
+                source: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
+                permanent: true,
+            },
             {
                 source: '/slack-url',
                 destination: '/help/community-support',
@@ -344,7 +359,7 @@ const nextConfig = {
             },
             {
                 source: '/how-to/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -668,7 +683,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -771,7 +786,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/configuring-default-routes-for-internet-traffic',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
@@ -806,7 +821,7 @@ const nextConfig = {
             },
             {
                 source: '/manage/network-routes/use-cases/by-scenario/exit-nodes',
-                destination: '/use-cases/remote-access/exit-nodes',
+                destination: '/manage/exit-nodes',
                 permanent: true,
             },
             {
