@@ -1,10 +1,10 @@
 import {Note, Warning, Success} from "@/components/mdx"
 
-export const description = 'Migrate your self-hosted NetBird deployment from the old 5-container setup to the new combined container architecture using the migrate.sh script.'
+export const description = 'Migrate your self-hosted Netbird deployment from the old 5-container setup to the new combined container architecture using the migrate.sh script.'
 
 # Migration Guide: Combined Container Setup
 
-This guide walks you through migrating a pre-v0.65.0 NetBird self-hosted deployment from the old 5-container architecture (dashboard, signal, relay, management, coturn) to the new 2-container combined setup (Traefik + `netbird-server`). The migration is handled by the `migrate.sh` script, which automates detection, backup, configuration generation, and (for Caddy-based setups) the full cutover.
+This guide walks you through migrating a pre-v0.65.0 Netbird self-hosted deployment from the old 5-container architecture (dashboard, signal, relay, management, coturn) to the new 2-container combined setup (Traefik + `netbird-server`). The migration is handled by the `migrate.sh` script, which automates detection, backup, configuration generation, and (for Caddy-based setups) the full cutover.
 
 <Note>
 **Who is this guide for?** This migration guide is for users who:
@@ -22,7 +22,7 @@ The migration script **exits with an error** if it detects an external identity 
 ### What's new
 
 - **Combined `netbird-server` container** - management, signal, relay, and the embedded STUN server all run in a single container, replacing four separate services
-- **Traefik reverse proxy** (for Caddy-based setups) - replaces the embedded Caddy with Traefik v3.6, handling TLS termination via Let's Encrypt and routing for gRPC, WebSocket, and HTTP traffic
+- **Traefik reverse proxy** (for Caddy-based setups) - replaces the embedded Caddy with Traefik, handling TLS termination via Let's Encrypt and routing for gRPC, WebSocket, and HTTP traffic
 - **Unified `config.yaml`** - a single configuration file replaces the combination of `management.json`, `setup.env`, and multiple environment files
 - **Simplified Docker Compose** - the stack goes from 5+ services down to 2 (Traefik + `netbird-server`) or 3 (with dashboard)
 
@@ -40,7 +40,7 @@ Before running the migration, ensure you have:
 - **Docker** with **Docker Compose** (v2 plugin or standalone `docker-compose`)
 - **jq**, **openssl**, and **curl** installed on the host
 - **Embedded IdP (Dex)** - the script only supports embedded IdP setups. External IdP deployments are not supported.
-- **Root or sudo access** to the machine running your NetBird deployment
+- **Root or sudo access** to the machine running your Netbird deployment
 - A brief **maintenance window** - peers will need to reconnect after migration
 
 ## How the script works
@@ -77,7 +77,11 @@ chmod +x migrate.sh
 
 ### Step 2: Run the migration
 
-If your NetBird installation is in the current directory:
+<Warning>
+For embedded Caddy setups, the script starts Traefik automatically. Restrict untrusted traffic during the migration until you [verify the running Traefik version](#step-3-verify-the-migration-caddy-setups). Older copies of `migrate.sh` can install a version affected by [Traefik security advisories](/selfhosted/maintenance/upgrade#traefik-security-fixes).
+</Warning>
+
+If your Netbird installation is in the current directory:
 
 ```bash
 ./migrate.sh
@@ -104,11 +108,19 @@ For Caddy-based setups, the script automatically verifies the migration by check
 2. That the OIDC endpoint (`https://your-domain/oauth2/.well-known/openid-configuration`) returns HTTP 200
 3. That the management API (`https://your-domain/api/accounts`) is responding
 
-After the script completes, confirm everything is working:
+After the script completes, check the running Traefik version from your installation directory.
+
+```bash
+cd /opt/netbird  # or your install directory
+docker compose exec traefik traefik version
+```
+
+Before restoring public access, confirm that Traefik is running `v3.7.23` or a later patched release (`v3.8.3` or later on the 3.8 series). If the version is older, [upgrade Traefik in the existing Compose deployment](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec). You do not need to rerun `migrate.sh`.
+
+Check the containers and logs, then open the dashboard.
 
 ```bash
 # Check running containers
-cd /opt/netbird  # or your install directory
 docker compose ps
 
 # Check logs
@@ -170,7 +182,7 @@ curl -sk -o /dev/null -w '%{http_code}' https://your-domain/api/accounts
 
 | Flag | Description |
 |---|---|
-| `--install-dir DIR` | Path to the existing NetBird installation directory. If not specified, the script checks `$PWD`, `/opt/netbird`, and `/opt/wiretrustee`, or prompts interactively. |
+| `--install-dir DIR` | Path to the existing Netbird installation directory. If not specified, the script checks `$PWD`, `/opt/netbird`, and `/opt/wiretrustee`, or prompts interactively. |
 | `--non-interactive` | Skip all confirmation prompts. Useful for automation and CI pipelines. |
 | `-h`, `--help` | Display usage information and exit. |
 
@@ -254,7 +266,7 @@ docker compose up -d
 ## Additional resources
 
 - [Self-Hosting Quickstart](/selfhosted/selfhosted-quickstart) - fresh installation guide for new deployments
-- [Enable Reverse Proxy](/selfhosted/migration/enable-reverse-proxy) - after migrating to the combined container setup with Traefik, follow this guide to add the NetBird Reverse Proxy service
+- [Enable Reverse Proxy](/selfhosted/migration/enable-reverse-proxy) - after migrating to the combined container setup with Traefik, follow this guide to add the Netbird Reverse Proxy service
 - [Authentication and IdPs](/selfhosted/identity-providers) - configuring identity providers for self-hosted deployments
 - [Configuration Files](/selfhosted/maintenance/configuration-files) - reference for all configuration files in a self-hosted deployment
 - [migrate.sh source](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/migrate.sh) - the migration script on GitHub

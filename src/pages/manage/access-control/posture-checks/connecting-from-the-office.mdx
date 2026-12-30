@@ -1,10 +1,10 @@
 import {Note, Warning} from "@/components/mdx";
 
-export const description = "Use a Peer Network Range posture check so devices in the office reach the LAN over their local link, and receive the NetBird route only when they are remote."
+export const description = "Use a Peer Network Range posture check so devices in the office reach the LAN over their local link, and receive the Netbird route only when they are remote."
 
 # Connecting from the office
 
-Remote access to an office network is straightforward with [Networks](/manage/networks): a routing peer inside the office opens the LAN to your overlay network. The awkward part is what happens when a user walks into that office. Their device is already on the LAN, but the route distributed by NetBird is still installed, so traffic to a machine one switch away can leave over the tunnel, reach the routing peer, and come back. You pay latency and bandwidth for a trip the device never needed to make.
+Remote access to an office network is straightforward with [Networks](/manage/networks): a routing peer inside the office opens the LAN to your overlay network. The awkward part is what happens when a user walks into that office. Their device is already on the LAN, but the route distributed by Netbird is still installed, so traffic to a machine one switch away can leave over the tunnel, reach the routing peer, and come back. You pay latency and bandwidth for a trip the device never needed to make.
 
 The fix is to stop distributing the route to devices that are already on site. A **Peer Network Range** posture check with the `Block` action, attached to the access policy that grants access to the resource, does exactly that: while the device's own address falls inside the office subnet, the policy does not apply to it, the route is not distributed, and the operating system uses its local link. When the user leaves, the route comes back on its own.
 
@@ -20,10 +20,10 @@ Three things to create, in order:
 
 ## Create the posture check
 
-Navigate to `Access Control` > `Posture Checks` in the NetBird dashboard and click `Add Posture Check`. Select `Peer Network Range`.
+Navigate to `Networking` > `Access Control` > `Posture Checks` in the Netbird dashboard and click `Add Posture Check`. Select `Peer Network Range`.
 
 <p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/posture-check-new-block-network-range.png" alt="Selecting the Peer Network Range posture check in the NetBird dashboard" className="imagewrapper"/>
+    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/posture-check-new-block-network-range.png" alt="Selecting the Peer Network Range posture check in the Netbird dashboard" className="imagewrapper"/>
 </p>
 
 Select the `Block` action, then click `Add Network Range` and enter the office subnet `192.168.1.0/24`.
@@ -50,7 +50,7 @@ Resources are not members of the built-in `All` group, so nothing behind the rou
 
 ## Create the access policy and attach the check
 
-Navigate to `Access Control` > `Policies` and click `Add Policy`. Set the source to the group `route-users` and the destination to the office resource (or to a resource group that contains it), then choose the protocols and ports you want to allow.
+Navigate to `Networking` > `Access Control` > `Policies` and click `Add Policy`. Set the source to the group `route-users` and the destination to the office resource (or to a resource group that contains it), then choose the protocols and ports you want to allow.
 
 Click `Browse Checks`, select `Exclude office subnet`, and click `Add Posture Checks`.
 
@@ -62,33 +62,23 @@ Name the policy "Office network access" and save it. Peers in `route-users` now 
 
 ## Verify it
 
-The example below uses a macOS client named `client-01` in the group `route-users`, so the NetBird interface appears as `utun100` and the local link as `en0`. On Windows and Linux the NetBird interface is `wt0` by default. The screenshots use the older `netbird routes list` alias of `netbird networks list`, which still works.
+The example below uses a macOS client named `client-01` in the group `route-users`, so the Netbird interface appears as `utun100` and the local link as `en0`. On Windows and Linux the Netbird interface is `wt0` by default.
 
-**Inside the office.** The device holds an address inside the office subnet.
+On the macOS client, run these commands inside the office, then repeat them from a different network:
 
-<p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/wifi-inside-office-subnet.png" alt="macOS Wi-Fi details showing the client with the address 192.168.1.68 on the office network" className="imagewrapper"/>
-</p>
+```bash
+ipconfig getifaddr en0
+netbird networks list
+netstat -rn | grep '192\.168\.1'
+```
 
-`netbird networks list` does not show the office network, and the system route table sends `192.168.1.0/24` over the local interface `en0`.
+Compare the results:
 
-<p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/netbird-routes-list-local.png" alt="The NetBird client reporting no available routes while the device is on site" className="imagewrapper"/>
-</p>
-
-<p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/netstat-routes-grep-local.png" alt="netstat output showing 192.168.1.0/24 reached over the local interface en0" className="imagewrapper"/>
-</p>
-
-**Outside the office.** The office network is distributed again and shows as selected, and the same destination now goes over the NetBird interface `utun100`.
-
-<p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/netbird-routes-list-external.png" alt="The NetBird client listing 192.168.1.0/24 as an available and selected route while the device is remote" className="imagewrapper"/>
-</p>
-
-<p>
-    <img src="/docs-static/img/manage/access-control/posture-checks/connecting-from-the-office/netstat-routes-grep-external.png" alt="netstat output showing 192.168.1.0/24 reached over the NetBird interface utun100" className="imagewrapper"/>
-</p>
+| Check | Inside the office | Outside the office |
+| --- | --- | --- |
+| Device address | Inside `192.168.1.0/24`, for example `192.168.1.68` | Outside the office subnet |
+| `netbird networks list` | The office network is absent | The office network is available and selected |
+| System route for `192.168.1.0/24` | Uses the local interface, `en0` in this example | Uses the Netbird interface, `utun100` in this example |
 
 ## Limits worth knowing
 
@@ -102,7 +92,7 @@ The example below uses a macOS client named `client-01` in the group `route-user
 
 The example above relies on the office LAN subnet showing up on the peer's local network interface. In some deployments this isn't practical, for example when the office hands out an opaque DHCP range that overlaps with common home-network subnets, or when peers connect through a guest network that doesn't expose the production LAN on the device.
 
-In these cases you can match the peer's **public egress IP** instead: the source IP the NetBird management server observes when the peer connects. The Peer Network Range posture check evaluates this IP automatically against any range in the list and matches when the IP is contained in the range, so you can use a single-host prefix for one address or a CIDR for a whole block.
+In these cases you can match the peer's **public egress IP** instead: the source IP the Netbird management server observes when the peer connects. The Peer Network Range posture check evaluates this IP automatically against any range in the list and matches when the IP is contained in the range, so you can use a single-host prefix for one address or a CIDR for a whole block.
 
 ### IPv4 example
 
@@ -115,7 +105,7 @@ If your office (or your ISP) hands out an entire public block, you can add the b
 If your office also (or only) has an IPv6 egress, add the address as a `/128`, for example `2001:db8::1/128`, or a wider IPv6 prefix such as `2001:db8::/48`. You can include IPv4 and IPv6 entries in the same posture check; a peer matches if its connection IP falls into any of them.
 
 <Note>
-    For this to work, the NetBird management server must see the peer's real source IP. When running self-hosted behind a reverse proxy or load balancer, ensure the proxy is configured to forward the client IP (PROXY protocol or `X-Forwarded-For`). The country and city shown on the peer in the dashboard are a quick sanity check: if they reflect your proxy's datacenter rather than the peer's actual location, the source IP isn't being forwarded correctly.
+    For this to work, the Netbird management server must see the peer's real source IP. When running self-hosted behind a reverse proxy or load balancer, ensure the proxy is configured to forward the client IP (PROXY protocol or `X-Forwarded-For`). The country and city shown on the peer in the dashboard are a quick sanity check: if they reflect your proxy's datacenter rather than the peer's actual location, the source IP isn't being forwarded correctly.
 </Note>
 
 <Note>
@@ -127,4 +117,4 @@ If your office also (or only) has an IPv6 egress, add the address as a `/128`, f
 - A routing peer in the office publishes `192.168.1.0/24` as a resource in a Network.
 - One access policy grants `route-users` access to that resource.
 - A Peer Network Range posture check with the `Block` action for `192.168.1.0/24` is attached to that policy.
-- On site, the policy does not apply, so the route is never installed and the device reaches the LAN over its local link. Off site, the route returns and traffic takes the NetBird interface.
+- On site, the policy does not apply, so the route is never installed and the device reaches the LAN over its local link. Off site, the route returns and traffic takes the Netbird interface.

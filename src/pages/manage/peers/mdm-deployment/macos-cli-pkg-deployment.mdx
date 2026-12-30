@@ -2,7 +2,7 @@ import {Note, Warning} from "@/components/mdx";
 
 # Building a CLI-Only .pkg for macOS MDM Deployment
 
-When deploying NetBird across a fleet of macOS devices using an MDM solution (Jamf Pro, Kandji, Munki, etc.), you may want a headless, CLI-only installation without the desktop UI. The official `.pkg` from [pkgs.netbird.io](https://pkgs.netbird.io) bundles the full NetBird.app, which includes the menu bar UI. This guide shows you how to build a custom `.pkg` that installs only the `netbird` CLI binary and registers it as a launchd daemon.
+When deploying Netbird across a fleet of macOS devices using an MDM solution (Jamf Pro, Kandji, Munki, etc.), you may want a headless, CLI-only installation without the desktop UI. The official `.pkg` from [pkgs.netbird.io](https://pkgs.netbird.io) bundles the full NetBird.app, which includes the menu bar UI. This guide shows you how to build a custom `.pkg` that installs only the `netbird` CLI binary and registers it as a launchd daemon.
 
 This approach is useful when:
 
@@ -15,21 +15,21 @@ This approach is useful when:
 
 * A Mac with `pkgbuild` available (included with Xcode Command Line Tools)
 * Access to your MDM solution with permissions to upload packages and create deployment policies
-* A NetBird [setup key](/manage/peers/register-machines-using-setup-keys) for initial enrollment (reusable keys are recommended for fleet deployments)
+* A Netbird [setup key](/manage/peers/register-machines-using-setup-keys) for initial enrollment (reusable keys are recommended for fleet deployments)
 
 ## How the CLI-only install works
 
-The standard NetBird `.pkg` installer places `NetBird.app` into `/Applications` and symlinks the binary to `/usr/local/bin/netbird`. A CLI-only install skips the app bundle entirely and places the `netbird` binary directly in `/usr/local/bin/`.
+The standard Netbird `.pkg` installer places `NetBird.app` into `/Applications` and symlinks the binary to `/usr/local/bin/netbird`. A CLI-only install skips the app bundle entirely and places the `netbird` binary directly in `/usr/local/bin/`.
 
 When you run `netbird service install`, it creates a launchd daemon plist at `/Library/LaunchDaemons/netbird.plist`. The service runs as root, which is required for creating and managing the WireGuard network interface (`utun` device).
 
 <Note>
-    The NetBird daemon stores its configuration in `/var/lib/netbird/` by default. Once a peer is enrolled (via SSO or setup key), the configuration persists across reinstalls. Subsequent package updates only need to restart the service — no re-enrollment is required.
+    The Netbird daemon stores its configuration in `/var/lib/netbird/` by default. Once a peer is enrolled (via SSO or setup key), the configuration persists across reinstalls. Subsequent package updates only need to restart the service — no re-enrollment is required.
 </Note>
 
 ## Step 1: Download the CLI binary
 
-Download the appropriate tarball from the [NetBird GitHub releases](https://github.com/netbirdio/netbird/releases/latest) page. Each release publishes architecture-specific and universal macOS binaries:
+Download the appropriate tarball from the [Netbird GitHub releases](https://github.com/netbirdio/netbird/releases/latest) page. Each release publishes architecture-specific and universal macOS binaries:
 
 ```bash
 # Set the version you want to deploy
@@ -66,14 +66,14 @@ mkdir -p scripts
 
 ### Preinstall script
 
-The preinstall script stops any running NetBird service to allow the binary to be replaced cleanly:
+The preinstall script stops any running Netbird service to allow the binary to be replaced cleanly:
 
 ```bash
 cat > scripts/preinstall << 'PREINSTALL'
 #!/bin/sh
 
 LOG_FILE=/var/log/netbird/client_pre_install.log
-AGENT=/usr/local/bin/netbird
+NETBIRD_BIN=/usr/local/bin/netbird
 
 mkdir -p /var/log/netbird/
 
@@ -89,8 +89,8 @@ mkdir -p /var/log/netbird/
     fi
 
     # Stop the running service if it exists
-    if [ -f "$AGENT" ]; then
-        $AGENT service stop 2>/dev/null || true
+    if [ -f "$NETBIRD_BIN" ]; then
+        $NETBIRD_BIN service stop 2>/dev/null || true
     fi
 
     echo "Preinstall complete"
@@ -110,7 +110,7 @@ cat > scripts/postinstall << 'POSTINSTALL'
 #!/bin/sh
 
 LOG_FILE=/var/log/netbird/client_post_install.log
-AGENT=/usr/local/bin/netbird
+NETBIRD_BIN=/usr/local/bin/netbird
 
 mkdir -p /var/log/netbird/
 
@@ -118,8 +118,8 @@ mkdir -p /var/log/netbird/
     echo "=== NetBird CLI postinstall: $(date) ==="
 
     # Install and start the daemon service
-    $AGENT service install 2>/dev/null || true
-    $AGENT service start || {
+    $NETBIRD_BIN service install 2>/dev/null || true
+    $NETBIRD_BIN service start || {
         echo "ERROR: Failed to start NetBird service"
         exit 1
     }
@@ -131,7 +131,7 @@ mkdir -p /var/log/netbird/
         echo "First install detected — enrolling with setup key"
         # Replace YOUR_SETUP_KEY with your actual reusable setup key.
         # For self-hosted deployments, add: --management-url https://your-management.example.com
-        $AGENT up --setup-key YOUR_SETUP_KEY
+        $NETBIRD_BIN up --setup-key YOUR_SETUP_KEY
     else
         echo "Existing configuration found — skipping enrollment"
     fi
@@ -145,7 +145,7 @@ chmod +x scripts/postinstall
 ```
 
 <Warning>
-    Replace `YOUR_SETUP_KEY` with an actual [reusable setup key](/manage/peers/register-machines-using-setup-keys) from your NetBird dashboard. For self-hosted deployments, also add the `--management-url` flag. Do not commit setup keys to version control — consider injecting them at build time via your CI/CD pipeline or MDM variables.
+    Replace `YOUR_SETUP_KEY` with an actual [reusable setup key](/manage/peers/register-machines-using-setup-keys) from your Netbird dashboard. For self-hosted deployments, also add the `--management-url` flag. Do not commit setup keys to version control — consider injecting them at build time via your CI/CD pipeline or MDM variables.
 </Warning>
 
 <Note>
@@ -186,7 +186,7 @@ pkgbuild \
 ```
 
 <Warning>
-    Use a custom package identifier (e.g., `com.your-org.netbird-cli`) rather than `io.netbird.client`. The official identifier is used by the NetBird auto-updater to detect managed installs. Using it for your custom package could cause conflicts if the auto-updater is enabled on your NetBird dashboard.
+    Use a custom package identifier (e.g., `com.your-org.netbird-cli`) rather than `io.netbird.client`. The official identifier is used by the Netbird auto-updater to detect managed installs. Using it for your custom package could cause conflicts if the auto-updater is enabled on your Netbird dashboard.
 </Warning>
 
 <Note>
@@ -212,14 +212,14 @@ xcrun stapler staple netbird-cli-${VERSION}.pkg
 
 Upload the `.pkg` to your MDM solution and create a deployment policy. The exact steps vary by platform:
 
-* **Jamf Pro**: Upload the package under `Settings > Computer Management > Packages`, then create a policy with appropriate triggers (enrollment, recurring check-in). See [Deploying NetBird with Jamf Pro](/manage/peers/mdm-deployment/jamf-pro-netbird-integration) for detailed instructions.
-* **Kandji**: Create a Custom App library item with the `Installer Package` option. See [Deploying NetBird with Kandji](/manage/peers/mdm-deployment/kandji-netbird-integration) for detailed instructions.
+* **Jamf Pro**: Upload the package under `Settings > Computer Management > Packages`, then create a policy with appropriate triggers (enrollment, recurring check-in). See [Deploying Netbird with Jamf Pro](/manage/peers/mdm-deployment/jamf-pro-netbird-integration) for detailed instructions.
+* **Kandji**: Create a Custom App library item with the `Installer Package` option. See [Deploying Netbird with Kandji](/manage/peers/mdm-deployment/kandji-netbird-integration) for detailed instructions.
 * **Munki**: Import the `.pkg` into your Munki repository using `munkiimport` and assign it to the appropriate manifest.
-* **Microsoft Intune**: Upload as a macOS LOB app. See [Deploying NetBird with Intune](/manage/peers/mdm-deployment/intune-netbird-integration) for detailed instructions.
+* **Microsoft Intune**: Upload as a macOS LOB app. See [Deploying Netbird with Intune](/manage/peers/mdm-deployment/intune-netbird-integration) for detailed instructions.
 
 ## Managing updates
 
-Because the CLI-only install does not have the `io.netbird.client` package receipt, the NetBird [automatic update](/manage/peers/auto-update) feature does not work for these deployments. You must manage updates through one of these approaches:
+Because the CLI-only install does not have the `io.netbird.client` package receipt, the Netbird [automatic update](/manage/peers/auto-update) feature does not work for these deployments. You must manage updates through one of these approaches:
 
 ### Push updated .pkg via MDM
 
@@ -237,7 +237,7 @@ This downloads the latest binary, replaces the existing one, and restarts the se
 
 ## Uninstalling
 
-To remove a CLI-only NetBird install:
+To remove a CLI-only Netbird install:
 
 ```bash
 sudo netbird down
@@ -315,7 +315,7 @@ mkdir -p "${WORK_DIR}/scripts"
 
 cat > "${WORK_DIR}/scripts/preinstall" << 'EOF'
 #!/bin/sh
-AGENT=/usr/local/bin/netbird
+NETBIRD_BIN=/usr/local/bin/netbird
 mkdir -p /var/log/netbird/
 {
     echo "=== NetBird CLI preinstall: $(date) ==="
@@ -325,7 +325,7 @@ mkdir -p /var/log/netbird/
             exit 1
         fi
     fi
-    [ -f "$AGENT" ] && $AGENT service stop 2>/dev/null || true
+    [ -f "$NETBIRD_BIN" ] && $NETBIRD_BIN service stop 2>/dev/null || true
     echo "Preinstall complete"
     exit 0
 } >> /var/log/netbird/client_pre_install.log 2>&1
@@ -333,15 +333,15 @@ EOF
 
 cat > "${WORK_DIR}/scripts/postinstall" << EOF
 #!/bin/sh
-AGENT=/usr/local/bin/netbird
+NETBIRD_BIN=/usr/local/bin/netbird
 mkdir -p /var/log/netbird/
 {
     echo "=== NetBird CLI postinstall: \$(date) ==="
-    \$AGENT service install 2>/dev/null || true
-    \$AGENT service start || { echo "ERROR: Failed to start service"; exit 1; }
+    \$NETBIRD_BIN service install 2>/dev/null || true
+    \$NETBIRD_BIN service start || { echo "ERROR: Failed to start service"; exit 1; }
     if [ ! -f "/var/lib/netbird/config.json" ]; then
         echo "First install — enrolling with setup key"
-        \$AGENT up --setup-key ${SETUP_KEY} ${MGMT_FLAG}
+        \$NETBIRD_BIN up --setup-key ${SETUP_KEY} ${MGMT_FLAG}
     else
         echo "Existing config found — skipping enrollment"
     fi

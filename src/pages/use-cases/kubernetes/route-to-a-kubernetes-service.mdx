@@ -1,23 +1,22 @@
+import { Kubernetes } from '@/components/diagrams/Routing'
 import { Note } from '@/components/mdx'
 
 # Route to a Kubernetes service with high availability
 
-This guide walks the whole journey: create the NetBird-side pieces the operator doesn't make (a custom DNS zone, groups, an access policy), deploy a redundant pool of routing peers, expose an in-cluster Service as a NetBird resource, and reach it by name from a NetBird client. Because the routing peers run as a high-availability pool, access keeps working when a routing-peer pod or a node fails.
+This guide walks the whole journey: create the Netbird-side pieces the operator doesn't make (a custom DNS zone, groups, an access policy), deploy a redundant pool of routing peers, expose an in-cluster Service as a Netbird resource, and reach it by name from a Netbird client. Because the routing peers run as a high-availability pool, access keeps working when a routing-peer pod or a node fails.
 
 ## What you'll achieve
 
-A NetBird client (for example, your laptop) reaches a private Kubernetes `ClusterIP` Service by a stable DNS name, with traffic flowing through a pool of routing-peer pods spread across your nodes. Lose a pod or a node and clients fail over automatically to a healthy peer.
+A Netbird client (for example, your laptop) reaches a private Kubernetes `ClusterIP` Service by a stable DNS name, with traffic flowing through a pool of routing-peer pods spread across your nodes. Lose a pod or a node and clients fail over automatically to a healthy peer.
 
-<p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/topology.svg" alt="A NetBird client reaching a Kubernetes service through three routing-peer pods, one per node" className="imagewrapper-big"/>
-</p>
+<Kubernetes />
 
 ## Prerequisites
 
 - A Kubernetes cluster (multiple nodes recommended, so routing peers can spread across them).
-- The NetBird operator installed — see [Getting Started](/use-cases/kubernetes).
-- A NetBird account and a [Personal Access Token](/manage/public-api#creating-a-service-user).
-- A NetBird client (the device that will reach the service) enrolled in your account.
+- The Netbird operator installed — see [Getting Started](/use-cases/kubernetes).
+- A Netbird account and a [Personal Access Token](/manage/public-api#creating-a-service-user).
+- A Netbird client (the device that will reach the service) enrolled in your account.
 
 In this guide the example objects are named `k8s.company.internal` (DNS zone), `kubernetes-clients` / `kubernetes-services` (groups), `kubernetes` (the network), and `nginx` (the Service). Substitute your own.
 
@@ -25,7 +24,7 @@ In this guide the example objects are named `k8s.company.internal` (DNS zone), `
 
 The operator publishes each exposed Service as a DNS record inside a custom zone, so clients reach it by name instead of by its (ephemeral) ClusterIP. The zone must exist **before** you deploy the routing peers.
 
-In the dashboard, go to **DNS > Zones > Add Zone**:
+In the dashboard, go to **Networking > DNS > Zones > Add Zone**:
 
 - **Name**: `k8s.company.internal`
 - **Distribution Groups**: `kubernetes-clients` — only peers in these groups can resolve the zone's records.
@@ -42,14 +41,14 @@ See [Custom Zones](/manage/dns/custom-zones) for details.
 
 ## Step 2: Create groups and an access policy
 
-NetBird is deny-by-default: nothing is reachable until a policy allows it, and the operator does **not** create groups or policies for you. Set up two groups and one policy under **Access Control**.
+Netbird is deny-by-default: nothing is reachable until a policy allows it, and the operator does **not** create groups or policies for you. Set up two groups and one policy under **Access Control**.
 
-Create the groups via **Access Control > Groups**:
+Create the groups via **Groups**:
 
 - `kubernetes-clients` — the peers that should reach your services (put your client device in it).
 - `kubernetes-services` — the destination group the exposed Services will be placed in.
 
-Then create a policy via **Access Control > Policies > Add policy**:
+Then create a policy via **Networking > Access Control > Policies > Add policy**:
 
 - **Name**: `kubernetes-access`
 - **Source**: `kubernetes-clients`
@@ -68,7 +67,7 @@ Create the group **and** the policy before the `NetworkResource` in Step 4. Unti
 
 ## Step 3: Deploy the routing peers (HA)
 
-A `NetworkRouter` creates a NetBird network and deploys routing-peer pods. Set `spec.workloadOverride.replicas` to run a redundant pool:
+A `NetworkRouter` creates a Netbird network and deploys routing-peer pods. Set `spec.workloadOverride.replicas` to run a redundant pool:
 
 ```yaml
 apiVersion: netbird.io/v1alpha1
@@ -97,7 +96,7 @@ On a multi-node cluster, the operator spreads these replicas across nodes by def
 
 ## Step 4: Expose your Service
 
-A `NetworkResource` maps a Kubernetes `ClusterIP` Service to a NetBird resource and creates a DNS record for it in the router's zone. Place it in the `kubernetes-services` group from Step 2:
+A `NetworkResource` maps a Kubernetes `ClusterIP` Service to a Netbird resource and creates a DNS record for it in the router's zone. Place it in the `kubernetes-services` group from Step 2:
 
 ```yaml
 apiVersion: apps/v1
@@ -162,7 +161,7 @@ kubectl -n netbird get pdb
   <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/04-pods-across-nodes.png" alt="kubectl get pods -o wide showing the routing peers on different nodes" className="imagewrapper"/>
 </p>
 
-From a NetBird client in `kubernetes-clients`, resolve and reach the service:
+From a Netbird client in `kubernetes-clients`, resolve and reach the service:
 
 ```shell
 curl http://nginx.default.k8s.company.internal/
@@ -189,7 +188,7 @@ To expose a service under a cleaner name, add a **CNAME** in a [custom DNS zone]
 app.k8s.company.internal   CNAME   nginx.default.k8s.company.internal
 ```
 
-In the dashboard, that's **DNS > Zones >** the zone's **Add** button: a `CNAME` record with hostname `app` and the operator's record as the target.
+In the dashboard, that's **Networking > DNS > Zones >** the zone's **Add** button: a `CNAME` record with hostname `app` and the operator's record as the target.
 
 <p>
   <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/friendly-dns-cname.png" alt="Adding a CNAME record with hostname app targeting nginx.default.k8s.company.internal in the k8s.company.internal zone" className="imagewrapper"/>
@@ -198,5 +197,5 @@ In the dashboard, that's **DNS > Zones >** the zone's **Add** button: a `CNAME` 
 Because it targets the operator-managed record, the alias keeps resolving if the service's ClusterIP changes. A static `A` record straight to the ClusterIP also works, but it goes stale when the ClusterIP changes — prefer the CNAME.
 
 <Note>
-The friendly name is only a DNS alias — traffic still routes through the `NetworkResource`, so keep it in place. NetBird serves only the specific records you add to a zone; other names under the same domain keep resolving through your existing DNS, so reusing a real internal domain is safe — just avoid a name that already exists in your corporate DNS. These manual records are not managed by the operator, so you maintain them yourself.
+The friendly name is only a DNS alias — traffic still routes through the `NetworkResource`, so keep it in place. Netbird serves only the specific records you add to a zone; other names under the same domain keep resolving through your existing DNS, so reusing a real internal domain is safe — just avoid a name that already exists in your corporate DNS. These manual records are not managed by the operator, so you maintain them yourself.
 </Note>

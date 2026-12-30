@@ -1,11 +1,11 @@
 import { Note, Warning } from '@/components/mdx'
 
 export const description =
-  'How the NetBird daemon authorizes local users, how profile ownership works, and how to restrict daemon access.'
+  'How the Netbird daemon authorizes local users, how profile ownership works, and how to restrict daemon access.'
 
 # Profile ownership and daemon access
 
-The NetBird daemon runs as root, or as LocalSystem on Windows. Each local user can connect to its socket. Without a check, one user can read or change the profile of another user, or stop that user's connection.
+The Netbird daemon runs as root, or as LocalSystem on Windows. Each local user can connect to its socket. Without a check, one user can read or change the profile of another user, or stop that user's connection.
 
 To prevent this, the daemon identifies each caller and gives each profile an owner. A user can use only the profiles that they own. A connection belongs to the user who started it.
 
@@ -226,11 +226,11 @@ Run `netbird up` as the user that you set with `--owner`. If you omit `--owner`,
 
 Profile ownership controls who can operate the daemon. It does not control who can send traffic through the connection.
 
-The NetBird connection belongs to the whole machine. When a user connects, the daemon creates a network interface, routes, and DNS settings for all users of the machine. The daemon also connects at startup with the last active profile, before any user logs in.
+The Netbird connection belongs to the whole machine. When a user connects, the daemon creates a network interface, routes, and DNS settings for all users of the machine. The daemon also connects at startup with the last active profile, before any user logs in.
 
 On a shared machine, this has these results:
 
-- **All local users use the connection.** If Alice connects, Bob can log in and reach the same peers and resources as Alice. NetBird access policies apply to the peer, not to the local user.
+- **All local users use the connection.** If Alice connects, Bob can log in and reach the same peers and resources as Alice. Netbird access policies apply to the peer, not to the local user.
 - **Only the session holder controls the daemon.** Bob cannot disconnect, switch profiles, or read detailed status. Bob gets a message that says another user has the machine connected.
 - **The connection stays after the owner logs out.** It stays until the owner or an administrator runs `netbird down`.
 
@@ -283,7 +283,7 @@ netbird service install --allow-group "NetBird Users" --service-env NB_DISABLE_P
 Administrators and LocalSystem always keep access.
 
 <Warning>
-  All users in the group can read and change all profiles, and connect or disconnect the machine. Add only users that you trust with the NetBird connection of this machine.
+  All users in the group can read and change all profiles, and connect or disconnect the machine. Add only users that you trust with the Netbird connection of this machine.
 </Warning>
 
 ## Harden daemon access
@@ -294,7 +294,7 @@ Use the recommendations for your environment.
 
 - Use the default Unix socket on Linux and macOS, and the default named pipe on Windows. Do not use a TCP socket. A TCP socket carries no caller identity and is deprecated.
 - Keep the HTTP/JSON socket off, unless an integration needs it. It is off by default.
-- Set `--allow-group` to a group that contains the users that use NetBird on the machine. Users outside the group cannot connect to the daemon.
+- Set `--allow-group` to a group that contains the users that use Netbird on the machine. Users outside the group cannot connect to the daemon.
 - Do not set `NB_DISABLE_PROFILE_OWNERSHIP` without `--allow-group`.
 
 ### Servers
@@ -449,6 +449,57 @@ Error: resolve allowed group "netbird": look up account: The trust relationship 
 **Cause:** The daemon gives an old profile to the user whose account name matches the profile directory. The daemon could not get the account name. For example, the account was renamed or deleted, or the LDAP or Active Directory server was not available.
 
 **Fix:** If the directory server was not available, run the command again when the server is available. The daemon tries again at each request. If the account was renamed or deleted, ask an administrator to run `sudo netbird profile claim <profile> --owner <user>`.
+
+On a Windows device joined to Microsoft Entra ID, the cause is different. See [Profiles have no owner on a Microsoft Entra ID joined device](#profiles-have-no-owner-on-a-microsoft-entra-id-joined-device).
+
+### Profiles have no owner on a Microsoft Entra ID joined device
+
+**Symptom:** On a Windows device joined to Microsoft Entra ID, a profile that you created before version 0.83.0 has no owner after the upgrade. The Netbird app shows no status, no networks, and an empty **Exit Node** menu. The `netbird` command works when you run it in an elevated terminal. The daemon log shows these lines:
+
+```text
+profile migration did not finish, retrying on next start: resolve "<DOMAIN>\\<user>": No mapping between account names and security IDs was done.
+cannot resolve sid:S-1-12-1-... to an account name, its legacy profiles stay unowned: No mapping between account names and security IDs was done.
+```
+
+The default profile is not affected. The daemon claims it for the user at the console without looking up the account name.
+
+**Cause:** Netbird 0.83.0 looks up the account name to find the owner of an old profile. On an Entra ID joined device, this lookup fails for Entra accounts, although the accounts are valid. The daemon tries again at each request and at each start, but the lookup fails every time. Devices joined to an on-premises Active Directory domain are not known to be affected.
+
+To check how your device is joined, run `dsregcmd /status`. An Entra ID joined device shows `AzureAdJoined : YES` and `DomainJoined : NO`.
+
+**Fix:** Give the profile an owner by its security identifier (SID). A claim by SID does not look up the account name.
+
+1. As the user who should own the profile, open a terminal that is **not** elevated and get your SID:
+
+   ```shell
+   whoami /user
+   ```
+
+   The SID starts with `S-1-12-1-`.
+
+2. In an elevated terminal, find the profiles that show `unowned` in the owner column:
+
+   ```shell
+   netbird profile list --show-owner --show-id
+   ```
+
+   Claim only the profiles that this user created. An old profile is stored in a folder named after the account that created it, without the backslash, for example `C:\ProgramData\Netbird\AzureADbob\<id>.json` for `AzureAD\bob`. If you are not sure whose profile it is, do not claim it. Ask the administrator of the device to find out who created it.
+
+   If two profiles have the same name, use the ID or an ID prefix as `<profile>` in the next command.
+
+3. Claim the profile for that SID:
+
+   ```shell
+   netbird profile claim <profile> --owner "sid:<SID>"
+   ```
+
+   The command prints `Profile <id> claimed for sid:S-1-12-1-...`.
+
+Do not use `--owner <DOMAIN>\<user>` on these devices. That form looks up the account name and fails for the same reason. Repeat the steps for each old profile of this user that has no owner. A claim gives the user the configuration of the profile and control of its connection, so never claim another user's profile for them.
+
+Do not turn off profile ownership to fix this problem. A claim by SID fixes it for the user and keeps the isolation between users.
+
+**Confirm:** The Netbird app shows the status and the networks again. The daemon log no longer shows `DENY` lines for that user.
 
 ### An integration lost access to the daemon
 
