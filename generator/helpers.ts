@@ -22,8 +22,11 @@ export const toTitle = (text: string) => {
  * writeToDisk()
  */
 export const writeToDisk = (fileName: string, content: any) => {
+  // The docs spell the brand "Netbird"; the upstream spec does not. Leave the
+  // macOS app path in examples alone.
+  const branded = String(content).replace(/NetBird(?!\.app\b)/g, 'Netbird')
   return new Promise((resolve, reject) => {
-    fs.writeFile(fileName, content, (err: any) => {
+    fs.writeFile(fileName, branded, (err: any) => {
       if (err) return reject(err)
       else return resolve(true)
     })

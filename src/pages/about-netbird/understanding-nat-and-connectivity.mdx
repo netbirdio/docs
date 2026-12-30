@@ -1,6 +1,6 @@
 import {Note} from "@/components/mdx";
 
-export const description = 'How NAT types, hole punching, and NetBird\'s relay infrastructure determine whether peers connect directly or through a relay.';
+export const description = 'How NAT types, hole punching, and Netbird\'s relay infrastructure determine whether peers connect directly or through a relay.';
 
 # Understanding NAT and Connectivity
 
@@ -12,7 +12,7 @@ NAT was originally designed to conserve IPv4 addresses, but it creates a challen
 
 ## NAT in Different Environments
 
-Not all NAT is created equal. The type of NAT you're behind can impact whether NetBird can establish a direct peer-to-peer connection or needs to fall back to relay servers.
+Not all NAT is created equal. The type of NAT you're behind can impact whether Netbird can establish a direct peer-to-peer connection or needs to fall back to relay servers.
 
 ### Easy NAT
 
@@ -26,7 +26,7 @@ Most home routers use what's called **Endpoint-Independent Mapping (EIM)** or "E
 
 **Why P2P usually works:** Because the mapping is consistent, a STUN server can discover your public IP:port, share it with a peer, and that peer can send packets directly to you. The router sees return traffic and allows it through because it matches an existing mapping.
 
-```
+```{{ diagram: 'Easy NAT port mapping' }}
 ┌─────────────────┐     ┌──────────────┐     ┌─────────────────┐
 │  Your Device    │────▶│  Home Router │────▶│    Internet     │
 │ 192.168.1.50    │     │  (Easy NAT)  │     │                 │
@@ -49,7 +49,7 @@ Many enterprise firewalls and some ISP-grade routers use **Endpoint-Dependent Ma
 
 **Why P2P is harder:** When a STUN server discovers your public IP:port, that mapping is only valid for traffic to/from the STUN server itself. When your peer tries to send packets to that address, the firewall may reject them or map them differently.
 
-```
+```{{ diagram: 'Symmetric NAT port mapping' }}
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
 │  Your Device    │────▶│ Corporate        │────▶│    Internet     │
 │  10.0.5.100     │     │ Firewall         │     │                 │
@@ -71,7 +71,7 @@ Many enterprise firewalls and some ISP-grade routers use **Endpoint-Dependent Ma
 Mobile carriers typically use **Carrier-Grade NAT (CGNAT)**, which adds an extra layer of NAT between you and the internet. Your phone is behind NAT on the carrier's internal network, and that network is behind another NAT facing the internet.
 
 **The double-NAT problem:**
-```
+```{{ diagram: 'Carrier-grade NAT' }}
 ┌─────────────┐     ┌───────────────┐     ┌───────────────┐     ┌──────────┐
 │  Phone      │────▶│  Cell Tower   │────▶│  Carrier NAT  │────▶│ Internet │
 │ 10.x.x.x    │     │   (NAT 1)     │     │   (NAT 2)     │     │          │
@@ -89,7 +89,7 @@ Mobile carriers typically use **Carrier-Grade NAT (CGNAT)**, which adds an extra
 - Network conditions change frequently as you move between towers
 
 <Note>
-The `100.64.0.0/10` range you see in mobile networks is reserved for Carrier-Grade NAT. NetBird also uses this range for its internal addressing, which is intentional to avoid conflicts with typical private network ranges.
+The `100.64.0.0/10` range you see in mobile networks is reserved for Carrier-Grade NAT. Netbird also uses this range for its internal addressing, which is intentional to avoid conflicts with typical private network ranges.
 </Note>
 
 ### 1:1 NAT
@@ -107,13 +107,13 @@ Cloud VMs and data center servers present a different scenario:
 - Or may be behind enterprise-grade firewalls with restrictive NAT
 - Often have strict egress policies
 
-## NetBird Relay
+## Netbird Relay
 
-When direct peer-to-peer connections aren't possible (usually due to NAT difficulties), NetBird uses relay servers to ensure connectivity. NetBird includes a custom-built relay system optimized specifically for its use case.
+When direct peer-to-peer connections aren't possible (usually due to NAT difficulties), Netbird uses relay servers to ensure connectivity. Netbird includes a custom-built relay system optimized specifically for its use case.
 
 ### How the Relay Works
 
-The NetBird relay is a lightweight server that forwards encrypted WireGuard traffic between peers when they cannot connect directly. Unlike traditional TURN servers, NetBird's relay uses a custom protocol designed for efficiency.
+The Netbird relay is a lightweight server that forwards encrypted WireGuard traffic between peers when they cannot connect directly. Unlike traditional TURN servers, Netbird's relay uses a custom protocol designed for efficiency.
 
 **Transport protocols:**
 - **QUIC**: A modern UDP-based protocol with built-in encryption. This is the primary transport and offers lower latency.
@@ -121,16 +121,29 @@ The NetBird relay is a lightweight server that forwards encrypted WireGuard traf
 
 When a client connects to a relay server, it races both protocols simultaneously and uses whichever succeeds first. If QUIC (UDP) fails due to network restrictions, WebSocket (TCP) automatically takes over.
 
+### Control Messages over QUIC
+
+A relay connection carries more than relayed packets. The client authenticates when it connects, the relay tells it when a peer comes online or goes offline, and each side tells the other when it is shutting down. These are **control messages**. Losing one costs more than losing a relayed packet: a client that never hears that a peer went offline can keep a connection to a peer that is gone.
+
+QUIC can send data in two ways. A **datagram** is a single packet that is not sent again if it is lost. A **stream** arrives complete and in order for as long as the connection stays up, because QUIC sends lost data again. The relay uses each where it fits:
+
+- **Relayed packets and health checks** are sent as datagrams. Whatever runs inside the tunnel already copes with lost packets, so sending a relayed packet again would only add delay.
+- **Control messages** are sent on one stream per connection, the control stream, so a dropped packet cannot lose them.
+
+The client and the relay agree on the control stream while the connection is set up. If either of them runs a version without it, the connection works as before, with every message sent as a datagram. WebSocket connections are not affected, because TCP already sends lost data again.
+
+There is nothing to configure. If you run your own relay servers, you can turn the control stream off with [`NB_RELAY_DISABLE_QUIC_CTRL_STREAM`](/selfhosted/environment-variables#relay-server-variables), which is meant for troubleshooting only.
+
 ### Relay Selection
 
 When two peers need to communicate through a relay:
 
-1. Both peers receive relay server information from the NetBird Management service
+1. Both peers receive relay server information from the Netbird Management service
 2. The Signal service helps peers negotiate which relay server to use
 3. Both peers connect to the agreed-upon relay server
 4. Traffic flows through the relay while remaining end-to-end encrypted
 
-NetBird supports multiple relay server instances for high availability. If a relay server becomes unavailable, peers can switch to an alternative.
+Netbird supports multiple relay server instances for high availability. If a relay server becomes unavailable, peers can switch to an alternative.
 
 <Note>
 Self-hosted deployments can run their own relay servers. For best performance, deploy relay servers geographically close to your users.
@@ -140,9 +153,9 @@ Self-hosted deployments can run their own relay servers. For best performance, d
 
 ### P2P (Peer-to-Peer) Connections
 
-When NetBird establishes a P2P connection, traffic flows directly between peers with no intermediate servers:
+When Netbird establishes a P2P connection, traffic flows directly between peers with no intermediate servers:
 
-```
+```{{ diagram: 'Direct WireGuard connection' }}
 ┌──────────────┐                                    ┌──────────────┐
 │    Peer A    │◀──────── Encrypted WireGuard ────▶│    Peer B    │
 │  (Your PC)   │               Tunnel               │  (Server)    │
@@ -162,12 +175,12 @@ When NetBird establishes a P2P connection, traffic flows directly between peers 
 
 ### Relayed Connections
 
-When P2P fails, NetBird falls back to relay servers. Traffic is encrypted before leaving your device and remains encrypted through the relay:
+When P2P fails, Netbird falls back to relay servers. Traffic is encrypted before leaving your device and remains encrypted through the relay:
 
-```
+```{{ diagram: 'Encrypted traffic through a relay' }}
 ┌──────────────┐         ┌───────────────┐         ┌──────────────┐
 │    Peer A    │◀───────▶│ Relay Server  │◀───────▶│    Peer B    │
-│  (Your PC)   │         │  (NetBird)    │         │  (Server)    │
+│  (Your PC)   │         │  (Netbird)    │         │  (Server)    │
 └──────────────┘         └───────────────┘         └──────────────┘
                                 │
                  Traffic is still WireGuard
@@ -191,13 +204,13 @@ Even when traffic is relayed, it remains end-to-end encrypted with WireGuard. Th
 
 To check which type a specific connection is using on your own machines — and to troubleshoot a relayed one step by step — see [Troubleshooting relayed connections](/help/troubleshooting-relayed-connections).
 
-## How NetBird Establishes Connections
+## How Netbird Establishes Connections
 
-NetBird uses the ICE (Interactive Connectivity Establishment) protocol to find the best possible connection path between two peers. ICE is the same technology that powers WebRTC video calls.
+Netbird uses the ICE (Interactive Connectivity Establishment) protocol to find the best possible connection path between two peers. ICE is the same technology that powers WebRTC video calls.
 
 ### The Connection Process
 
-When two NetBird peers need to connect:
+When two Netbird peers need to connect:
 
 **1. Candidate Gathering**
 
@@ -209,7 +222,7 @@ Each peer discovers all possible ways it can be reached:
 
 **2. Candidate Exchange**
 
-Peers exchange their discovered candidates through the NetBird Signal service. This exchange is encrypted end-to-end, so the Signal service cannot see the actual candidate information.
+Peers exchange their discovered candidates through the Netbird Signal service. This exchange is encrypted end-to-end, so the Signal service cannot see the actual candidate information.
 
 **3. Connectivity Checks**
 
@@ -224,18 +237,18 @@ Priority 4: Relay ↔ Any         (fallback via relay server)
 
 **4. Connection Establishment**
 
-The first candidate pair that successfully exchanges packets becomes the active connection. NetBird then configures WireGuard to use this path for encrypted tunnel traffic.
+The first candidate pair that successfully exchanges packets becomes the active connection. Netbird then configures WireGuard to use this path for encrypted tunnel traffic.
 
 ### NAT Hole Punching
 
-When both peers are behind NAT, NetBird uses a technique called **UDP hole punching**:
+When both peers are behind NAT, Netbird uses a technique called **UDP hole punching**:
 
 1. Peer A sends a UDP packet to Peer B's public address (this packet may be dropped, but it opens a hole in A's NAT)
 2. Peer B simultaneously sends a UDP packet to Peer A's public address (opening a hole in B's NAT)
 3. Because both NATs now have outbound mappings, return packets are allowed through
 4. The connection is established through both NAT holes
 
-```
+```{{ diagram: 'UDP hole punching' }}
     Peer A                                           Peer B
       │                                                │
       │──────── UDP to B's public addr ───────────────▶│ (may be dropped)
@@ -254,16 +267,16 @@ When both peers are behind NAT, NetBird uses a technique called **UDP hole punch
 
 When hole punching fails on your network, the practical fixes — and the cases where relay is the expected outcome — are covered in [Troubleshooting relayed connections](/help/troubleshooting-relayed-connections).
 
-## NetBird's Relay Infrastructure
+## Netbird's Relay Infrastructure
 
-NetBird provides globally distributed relay servers to ensure minimal performance impact and connectivity even in the most restrictive networks. The relay system supports two transport protocols:
+Netbird provides globally distributed relay servers to ensure minimal performance impact and connectivity even in the most restrictive networks. The relay system supports two transport protocols:
 
 - **QUIC**: High-performance UDP-based transport (primary)
 - **WebSocket**: TCP-based transport that works over port 443 (fallback when UDP is blocked)
 
 The WebSocket transport is particularly important for corporate networks that only allow HTTPS traffic, as it appears as standard web traffic to firewalls.
 
-For legacy compatibility, NetBird also supports TURN (Coturn) servers, though the native relay is recommended for new deployments.
+For legacy compatibility, Netbird also supports TURN (Coturn) servers, though the native relay is recommended for new deployments.
 
 ## Summary
 
@@ -274,4 +287,4 @@ For legacy compatibility, NetBird also supports TURN (Coturn) servers, though th
 | Carrier Grade (Double) | Mobile networks | Low-Medium | Varies by carrier; Wi-Fi often better |
 | 1:1 NAT | Cloud VM | High | Check security group UDP rules |
 
-NetBird is designed to work in all these environments. When P2P isn't possible, the relay fallback ensures you stay connected. The connection type affects latency and throughput, but security remains the same - your traffic is always encrypted end-to-end with WireGuard.
+Netbird is designed to work in all these environments. When P2P isn't possible, the relay fallback ensures you stay connected. The connection type affects latency and throughput, but security remains the same - your traffic is always encrypted end-to-end with WireGuard.
