@@ -1,43 +1,28 @@
-import { Button } from '@/components/Button'
-import { Heading } from '@/components/Heading'
+import { Tiles } from '@/components/Tiles'
 
 const guides = [
   {
+    href: '/api/guides/quickstart',
+    name: 'Quickstart',
+    description: 'Make your first API request with cURL.',
+  },
+  {
     href: '/api/guides/authentication',
     name: 'Authentication',
-    description: 'Learn how to authenticate your API requests.',
+    description: 'Use an OAuth2 bearer token or a personal access token.',
   },
   {
     href: '/api/guides/errors',
     name: 'Errors',
-    description:
-      'Read about the different types of errors returned by the API.',
+    description: 'Read HTTP status codes and troubleshoot failed requests.',
+  },
+  {
+    href: '/api/guides/msp-api-access',
+    name: 'MSP API access',
+    description: 'Scope a request to a specific tenant in your MSP account.',
   },
 ]
 
 export function Guides() {
-  return (
-    <div className="my-16 xl:max-w-none">
-      <Heading level={2} id="guides">
-        Guides
-      </Heading>
-      <div className="not-prose mt-4 grid grid-cols-1 gap-8 border-t border-zinc-900/5 pt-10 dark:border-white/5 sm:grid-cols-2 xl:grid-cols-4">
-        {guides.map((guide) => (
-          <div key={guide.href}>
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-              {guide.name}
-            </h3>
-            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              {guide.description}
-            </p>
-            <p className="mt-4">
-              <Button href={guide.href} variant="text" arrow="right">
-                Read more
-              </Button>
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+  return <Tiles items={guides} />
 }
