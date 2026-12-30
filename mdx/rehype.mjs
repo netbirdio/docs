@@ -129,7 +129,11 @@ function rehypeSlugify() {
     let slugify = slugifyWithCounter()
     visit(tree, 'element', (node) => {
       if ( ['h2', 'h3', 'h4', 'h5', 'h6'].includes(node.tagName) && !node.properties.id) {
-        node.properties.id = slugify(toString(node))
+        // The brand was spelled "NetBird", which slugifies to "net-bird". Keep
+        // those anchors so existing links to these headings still work.
+        node.properties.id = slugify(
+          toString(node).replaceAll('Netbird', 'NetBird')
+        )
       }
     })
   }

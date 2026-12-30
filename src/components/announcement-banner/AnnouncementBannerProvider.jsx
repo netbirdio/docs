@@ -19,6 +19,9 @@ const AnnouncementContext = createContext({
   closeAnnouncement: () => {},
 })
 
+// The feed is shared with other sites and may spell the brand "NetBird".
+const brand = (text) => text?.replaceAll('NetBird', 'Netbird')
+
 const getAnnouncements = async () => {
   try {
     let stored = null
@@ -60,7 +63,14 @@ const getAnnouncements = async () => {
 
     return filtered.map((a) => {
       const hash = md5(a.text).toString()
-      return { ...a, hash, isOpen: !closed.includes(hash) }
+      return {
+        ...a,
+        text: brand(a.text),
+        linkText: brand(a.linkText),
+        linkAlt: brand(a.linkAlt),
+        hash,
+        isOpen: !closed.includes(hash),
+      }
     })
   } catch {
     return []

@@ -40,6 +40,11 @@ function rewriteApiDataRequest(req) {
     }
 
     if (url.pathname === req.nextUrl.pathname) return null;
+    // The local Next server normalizes data URLs before calling the proxy.
+    // Restore their build ID so the response is page props instead of HTML.
+    if (!url.pathname.startsWith('/_next/data/')) {
+        url.buildId = process.env.DOCS_BUILD_ID;
+    }
     return NextResponse.rewrite(url);
 }
 
