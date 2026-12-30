@@ -105,7 +105,7 @@ curl -X <%- operation.operation.toUpperCase() %> <%- operation.fullPath %> \\<% 
 -H 'Accept: application/json' \\<% }; -%>
 <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
 -H 'Content-Type: application/json' \\<% }; %>
--H 'Authorization: Token <TOKEN>'<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %> \\\n--data-raw '<%- JSON.stringify(operation.request.example, null, 2) -%>'<% }; %>
+-H 'Authorization: Token <TOKEN>'<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %> \\\n--data-raw '<%- escapeShell(JSON.stringify(operation.request.example, null, 2)) -%>'<% }; %>
 \`\`\`
 
 \`\`\`js
@@ -116,7 +116,7 @@ let data = JSON.stringify(<%- JSON.stringify(operation.request.example, null, 2)
 let config = {
   method: '<%- operation.operation.toLowerCase() %>',
   maxBodyLength: Infinity,
-  url: '<%- operation.path %>',
+  url: '<%- operation.fullPath %>',
   <% if(true){%>headers: {<% }; -%>
     <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
     'Accept': 'application/json',<% }; -%>
@@ -143,7 +143,7 @@ import json
 
 url = "<%- operation.fullPath %>"
 <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ -%>
-payload = json.dumps(<%- JSON.stringify(operation.request.example, null, 2) %>)<% }; -%>
+payload = json.dumps(<%- toPythonLiteral(JSON.stringify(operation.request.example, null, 2)) %>)<% }; -%>
 
 <% if(true){%>headers = {<% }; -%>
   <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
@@ -162,8 +162,8 @@ print(response.text)
 package main
 
 import (
-  "fmt"
-  "strings"
+  "fmt"<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
+  "strings"<% }; %>
   "net/http"
   "io/ioutil"
 )
@@ -173,7 +173,7 @@ func main() {
   url := "<%- operation.fullPath %>"
   method := "<%- operation.operation.toUpperCase() %>"
   <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
-  payload := strings.NewReader(\`<%- JSON.stringify(operation.request.example, null, 2) %>\`)<% }; -%>
+  payload := strings.NewReader(<%- toGoString(JSON.stringify(operation.request.example, null, 2)) %>)<% }; -%>
 
   client := &http.Client {
   }
@@ -234,15 +234,15 @@ OkHttpClient client = new OkHttpClient().newBuilder()
   .build();
 <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ -%>
 MediaType mediaType = MediaType.parse("application/json");
-RequestBody body = RequestBody.create(mediaType, '<%- JSON.stringify(operation.request.example, null, 2) %>');<% }; %>
+RequestBody body = RequestBody.create(mediaType, <%- toJavaString(JSON.stringify(operation.request.example, null, 2)) %>);<% }; %>
 Request request = new Request.Builder()
   .url("<%- operation.fullPath %>")
-  <% if(true){ %>.method("<%- operation.operation.toUpperCase() %>"<% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>, body<% }; %>)<% }; -%>
+  <% if(true){ %>.method("<%- operation.operation.toUpperCase() %>", <% if(operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>body<% } else if(['post', 'put', 'patch'].includes(operation.operation)){ %>RequestBody.create(null, "")<% } else { %>null<% }; %>)<% }; -%>
   <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
   .addHeader("Content-Type", "application/json")<% }; -%>
   <%_ if (operation.responseList[0].content && operation.responseList[0].content['application/json']){ %>
   .addHeader("Accept", "application/json")<% }; %>
-  .addHeader("Authorization: Token <TOKEN>")
+  .addHeader("Authorization", "Token <TOKEN>")
   .build();
 Response response = client.newCall(request).execute();
 \`\`\`
@@ -262,7 +262,7 @@ curl_setopt_array($curl, array(
   CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
   <% if(true){ %>CURLOPT_CUSTOMREQUEST => '<%- operation.operation.toUpperCase() %>',<% }; -%>
   <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
-  CURLOPT_POSTFIELDS => '<%- JSON.stringify(operation.request.example, null, 2) %>',<% }; %>
+  CURLOPT_POSTFIELDS => '<%- escapePhp(JSON.stringify(operation.request.example, null, 2)) %>',<% }; %>
   <% if(true){ %>CURLOPT_HTTPHEADER => array(<% }; -%>
     <%_ if (operation.requestBody?.content && operation.requestBody?.content['application/json']){ %>
     'Content-Type: application/json',<% }; -%>

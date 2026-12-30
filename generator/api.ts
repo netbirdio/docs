@@ -1,5 +1,15 @@
 import template from './templates/ApiTemplate'
-import { slugify, toArrayWithKey, toTitle, writeToDisk } from './helpers'
+import {
+  escapePhp,
+  escapeShell,
+  slugify,
+  toArrayWithKey,
+  toGoString,
+  toJavaString,
+  toPythonLiteral,
+  toTitle,
+  writeToDisk,
+} from './helpers'
 import {OpenAPIV3, OpenAPIV3_1} from 'openapi-types'
 import * as fs from 'fs'
 import * as ejs from 'ejs'
@@ -192,6 +202,11 @@ async function gen_v3(spec: OpenAPIV3.Document, dest: string) {
       sections,
       operations,
       escapeMdx,
+      escapeShell,
+      escapePhp,
+      toPythonLiteral,
+      toGoString,
+      toJavaString,
       // components,
     })
 
