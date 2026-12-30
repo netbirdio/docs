@@ -296,6 +296,7 @@ With host networking, the proxy binds each L4 listen port on the server itself, 
 Two settings must change with it, because the proxy is no longer on the `netbird` Docker network:
 
 - **The management address.** `http://netbird-server:80` (or `http://management:33073` in a multi-container setup) is a Docker network name, which a container on the host network cannot resolve; the proxy logs `name resolver error: produced zero addresses` and never connects. In `proxy.env`, set `NB_PROXY_MANAGEMENT_ADDRESS` to your public Netbird URL, for example `https://netbird.example.com:443`. This connection goes through Traefik, so Traefik must route `/management.ProxyService/` and allow long-lived gRPC streams. Deployments from the current installer already do; for older ones, apply steps 1 and 3 of [Connecting through Traefik instead of Docker network](#connecting-through-traefik-instead-of-docker-network).
+- **CrowdSec endpoints.** `crowdsec` is a Docker network name too. If CrowdSec is enabled, publish its ports on loopback in the `crowdsec` service (`"127.0.0.1:8081:8080"`, plus `"127.0.0.1:7422:7422"` for AppSec) and set `NB_PROXY_CROWDSEC_API_URL=http://127.0.0.1:8081` and `NB_PROXY_CROWDSEC_APPSEC_URL=http://127.0.0.1:7422/` in `proxy.env`. Port 8080 on the host is the proxy's health probe, so pick another free port for the API.
 - **How Traefik reaches the proxy.** For a container on the host network, Traefik dials `127.0.0.1:8443`, which inside Traefik's own container is Traefik itself, so every HTTP service fails with `connection refused`. Mapping `host.docker.internal` to the host in Traefik's service makes it reach the proxy on the host instead.
 
 In `docker-compose.yml`, remove the `networks` and `ports` entries from the `proxy` service, then add:
@@ -528,7 +529,62 @@ The bouncer re-polls the LAPI every 10 seconds. You can confirm from the CrowdSe
 In **enforce** mode, if the bouncer has not completed its initial sync with the LAPI, all connections to that service will be denied. This is by design (fail-closed). If you want to avoid this during initial rollout, start with **observe** mode.
 </Warning>
 
-#### 7e. Enroll in CrowdSec Console (optional)
+#### 7e. Enable AppSec request inspection (optional)
+
+The same Security Engine can also inspect HTTP requests for exploits (SQL injection, path traversal, known CVE probes). This is a second listener on the CrowdSec container with its own rule set, reusing the bouncer key from step 7b. It applies to HTTP services only.
+
+Create the acquisition file that defines the listener. The command leaves an existing file untouched, so rules you added earlier stay in place:
+
+```bash
+mkdir -p crowdsec/acquis.d
+[ -e crowdsec/acquis.d/appsec.yaml ] || cat > crowdsec/acquis.d/appsec.yaml <<'EOF'
+source: appsec
+listen_addr: 0.0.0.0:7422
+appsec_configs:
+  - crowdsecurity/appsec-default
+labels:
+  type: appsec
+EOF
+```
+
+Append the two rule collections to the existing `COLLECTIONS` value of the CrowdSec service in `docker-compose.yml`, so they are reinstalled if the container is recreated. Keep any other collections you have configured, and do not add a second `environment` key:
+
+```yaml
+    environment:
+      COLLECTIONS: crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+```
+
+<Warning>
+Both AppSec collections are required. The `appsec-default` config references `crowdsecurity/generic-*` and `crowdsecurity/experimental-*` rules, which only `appsec-generic-rules` provides, and the engine exits at startup if they are missing.
+</Warning>
+
+Recreate CrowdSec so it picks up the new environment and acquisition file, then confirm the listener is up:
+
+```bash
+docker compose up -d --force-recreate crowdsec
+docker compose logs crowdsec | grep -i "appsec listening"
+```
+
+Point the proxy at the endpoint by adding one line to `proxy.env` (the API key from step 7b is reused, since the AppSec component validates it against the LAPI):
+
+```bash
+NB_PROXY_CROWDSEC_APPSEC_URL=http://crowdsec:7422/
+```
+
+Restart the proxy and verify:
+
+```bash
+docker compose up -d proxy
+docker compose logs proxy | grep -i appsec
+```
+
+You should see `CrowdSec AppSec inspection available at http://crowdsec:7422/`. AppSec then appears as a per-service option under **Access Control** alongside IP reputation, off by default. For custom rules, tuning, and testing, see [AppSec (WAF) request inspection](/selfhosted/maintenance/crowdsec#app-sec-waf-request-inspection).
+
+<Note>
+Start with **observe** rather than **enforce**. Inspection is synchronous and enforce mode fails closed, so a misconfigured or unreachable engine would deny requests to every service that enforces it.
+</Note>
+
+#### 7f. Enroll in CrowdSec Console (optional)
 
 The CrowdSec Console gives you a web dashboard to monitor decisions, manage alerts, and subscribe to premium blocklists. Enrollment is optional: the community blocklists work without it.
 
@@ -830,7 +886,7 @@ The proxy is configured through environment variables (each one maps to an equiv
 
 ### IP reputation (CrowdSec)
 
-See [Step 7: Enable CrowdSec IP reputation](#step-7-optional-enable-crowdsec-ip-reputation) for the full setup.
+See [Step 7: Enable CrowdSec IP reputation](#step-7-optional-enable-crowd-sec-ip-reputation) for the full setup.
 
 | Variable | Required | Description | Default |
 |----------|----------|-------------|---------|
