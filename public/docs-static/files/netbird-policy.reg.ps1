@@ -52,11 +52,16 @@ $RegKey      = "HKLM\Software\Policies\NetBird"
 # into C:\Windows\Temp\ before invoking the script. Cwd / $PSScriptRoot
 # fallbacks cover the local-dev case where you might dot-source this
 # from elsewhere.
+$searchDirs = @(
+    if ($env:WINDIR) { Join-Path $env:WINDIR "Temp" }
+    (Get-Location).Path
+    if ($PSScriptRoot) { $PSScriptRoot }
+)
 $candidates = @(
-    (Join-Path "$env:WINDIR\Temp" $RegFileName)
-    (Join-Path (Get-Location)     $RegFileName)
-    (Join-Path $PSScriptRoot      $RegFileName)
-) | Where-Object { Test-Path $_ }
+    $searchDirs |
+        ForEach-Object { Join-Path $_ $RegFileName } |
+        Where-Object { Test-Path $_ }
+)
 
 if ($candidates.Count -eq 0) {
     Write-Error "[netbird-mdm] $RegFileName not found in working directory or `$PSScriptRoot. Attach the file to the JumpCloud command."
