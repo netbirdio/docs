@@ -1,3 +1,5 @@
+import {Note, Warning} from "@/components/mdx";
+
 # Management Geolocation
 
 Traditionally, Netbird's management system has relied on Geolocation databases. In version 0.26.0, we introduced support for posture checks. From this version onwards, Netbird uses the GeoLite2 City database from [MaxMind](https://www.maxmind.com) to identify a peer's geographical location based on its IP address.
@@ -38,6 +40,49 @@ When disabled, the service will download the geolite databases only if there is 
 most recent date will be loaded if more than one exists. If a database does not exist, it will be downloaded
 and loaded, but it will not be updated on subsequent restarts of the `management` service.
 
+## Download time at startup
+
+By default, the management server waits for the downloads before it starts. If they don't finish within 120 seconds in total,
+the server exits with an error. The two databases are about 77 MB together, so a first start needs a connection of roughly 5 Mbit/s.
+A database that finished downloading is kept, so the next start only downloads what is missing.
+
+With automatic updates enabled, the server also exits if it can't reach `pkgs.netbird.io`, even when the data directory already has both databases.
+With updates disabled and both databases in place, it makes no requests and the limit has no effect.
+
+While a download runs, the server logs its progress every 10 seconds.
+
+If your connection is slower, or the server has to start without waiting, set one of the environment variables below on the
+`netbird-server` container, or on `management` in a multi-container deployment. Then recreate the container.
+
+### Allow more time
+
+Set `NB_GEOLOCATION_DOWNLOAD_TIMEOUT` to a duration with a unit, such as `300s` or `5m`:
+
+```bash
+NB_GEOLOCATION_DOWNLOAD_TIMEOUT=5m
+```
+
+If the value is invalid, for example `300` without a unit, the server logs a warning and keeps the limit of 120 seconds.
+
+### Download in the background
+
+To start the server at once and download the databases while it runs, set:
+
+```bash
+NB_GEOLOCATION_ASYNC_DOWNLOAD=true
+```
+
+If a download fails, the server tries again after 1 minute, then waits longer each time, up to 1 hour. `NB_GEOLOCATION_DOWNLOAD_TIMEOUT` has no effect in this mode.
+
+If the data directory already has both databases, the server uses them until newer ones arrive.
+
+<Warning>
+Until the server has both databases, the location of every peer that connects is unknown. [Country and Region posture checks](/manage/access-control/posture-checks#country-and-region) then
+refuse these peers, whether the check allows or blocks the listed locations. You also can't load the country list, so you can't set up new location checks in the dashboard.
+</Warning>
+
+When the databases arrive, the server looks up the location of each peer again and updates connected peers. You don't need to restart it.
+
 ## Disabling geolocation entirely
 
 If you do not need geolocation-based posture checks, you can disable the geolocation service entirely by setting the environment variable:
@@ -56,6 +101,8 @@ This commonly happens when:
 - Corporate firewalls perform **deep packet inspection (DPI)**, intercepting HTTPS traffic and re-signing certificates with internal certificate authorities. The management server cannot verify these intercepted certificates, causing TLS errors during the download.
 - Outbound access to `pkgs.netbird.io` is **blocked by firewall rules** or proxy restrictions.
 - The server has **no internet access** at all (air-gapped environments).
+
+If the download works but is too slow to finish in time, see [Download time at startup](#download-time-at-startup) instead.
 
 See [netbirdio/netbird#5216](https://github.com/netbirdio/netbird/pull/5216) for more context on this issue.
 
