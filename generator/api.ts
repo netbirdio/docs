@@ -212,28 +212,131 @@ function isOmittedFromExample(schema): boolean {
   return typeof schema === 'object' && schema !== null && schema['x-omit-from-example'] === true;
 }
 
+const SCALAR_TYPES = ['string', 'number', 'boolean', 'integer'];
+
+function normalizeZero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+function fallbackNumericExample(schema: Record<string, any>, isInteger: boolean): number {
+  let lower = -Infinity;
+  let lowerExclusive = false;
+  if (Number.isFinite(schema.minimum)) {
+    lower = schema.minimum;
+    lowerExclusive = schema.exclusiveMinimum === true;
+  }
+  if (Number.isFinite(schema.exclusiveMinimum)) {
+    if (schema.exclusiveMinimum > lower || (schema.exclusiveMinimum === lower && !lowerExclusive)) {
+      lower = schema.exclusiveMinimum;
+      lowerExclusive = true;
+    }
+  }
+
+  let upper = Infinity;
+  let upperExclusive = false;
+  if (Number.isFinite(schema.maximum)) {
+    upper = schema.maximum;
+    upperExclusive = schema.exclusiveMaximum === true;
+  }
+  if (Number.isFinite(schema.exclusiveMaximum)) {
+    if (schema.exclusiveMaximum < upper || (schema.exclusiveMaximum === upper && !upperExclusive)) {
+      upper = schema.exclusiveMaximum;
+      upperExclusive = true;
+    }
+  }
+
+  if (isInteger) {
+    const minInt = lower === -Infinity
+      ? -Infinity
+      : (lowerExclusive ? Math.floor(lower) + 1 : Math.ceil(lower));
+    const maxInt = upper === Infinity
+      ? Infinity
+      : (upperExclusive ? Math.ceil(upper) - 1 : Math.floor(upper));
+
+    if (minInt > -Infinity) {
+      return normalizeZero(minInt);
+    }
+    if (maxInt < 0) {
+      return normalizeZero(maxInt);
+    }
+    return 0;
+  }
+
+  const satisfiesUpper = (value: number) => (upperExclusive ? value < upper : value <= upper);
+
+  if (lower > -Infinity) {
+    if (!lowerExclusive) {
+      return normalizeZero(lower);
+    }
+    const candidate = lower + 1;
+    if (satisfiesUpper(candidate)) {
+      return normalizeZero(candidate);
+    }
+    if (lower < upper) {
+      return normalizeZero((lower + upper) / 2);
+    }
+    return normalizeZero(candidate);
+  }
+
+  if (satisfiesUpper(0)) {
+    return 0;
+  }
+  return normalizeZero(upperExclusive ? upper - 1 : upper);
+}
+
+function fallbackScalarExample(schema: Record<string, any>) {
+  if (Object.prototype.hasOwnProperty.call(schema, 'default') && schema.default !== undefined) {
+    return schema.default;
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    return schema.enum[0];
+  }
+  switch (schema.type) {
+    case 'string':
+      return 'string';
+    case 'integer':
+      return fallbackNumericExample(schema, true);
+    case 'number':
+      return fallbackNumericExample(schema, false);
+    case 'boolean':
+      return false;
+  }
+}
+
 function extractInfo(obj, mode = 'example') {
+  if (obj === null || obj === undefined || typeof obj !== 'object') {
+    return obj;
+  }
+
   // Handle the root level object that represents an array
   if (obj.type === 'array' && obj.hasOwnProperty('items')) {
-    if (obj.items.hasOwnProperty('properties')) {
-      return [extractInfo(obj.items.properties, mode)];
-    } else {
-      if (mode === 'example' && obj.hasOwnProperty('example')) {
+    if (mode === 'example') {
+      if (obj.hasOwnProperty('example') && obj.example !== undefined) {
         return obj.example;
       }
+      return [extractInfo(obj.items, mode)];
+    }
+    if (obj.items && obj.items.hasOwnProperty('properties')) {
+      return [extractInfo(obj.items.properties, mode)];
+    } else {
       return [extractInfo(obj.items, mode)];
     }
   }
 
   // If mode is 'example' and the object has an 'example', return it immediately
-  if (mode === 'example' && obj.hasOwnProperty('example')) {
+  if (mode === 'example' && obj.hasOwnProperty('example') && obj.example !== undefined) {
     return obj.example;
   }
 
   // For an object with 'properties', check if there's an example at this level first
-  if (obj.type === 'object' && obj.hasOwnProperty('properties')) {
+  if (
+    (obj.type === 'object' || (mode === 'example' && obj.type === undefined)) &&
+    obj.hasOwnProperty('properties') &&
+    obj.properties &&
+    typeof obj.properties === 'object'
+  ) {
     // If an example is provided at the current level, return it, avoiding deeper analysis
-    if (obj.hasOwnProperty('example')) {
+    if (obj.hasOwnProperty('example') && obj.example !== undefined) {
       return obj.example;
     } else {
       // If no example is provided, then proceed to extract info from its properties
@@ -250,9 +353,22 @@ function extractInfo(obj, mode = 'example') {
     }
   }
 
-  // Return the type for elementary types if mode is 'type'
-  if (mode === 'type' && ['string', 'number', 'boolean', 'integer'].includes(obj.type)) {
-    return obj.type;
+  // Return the type name in 'type' mode or a scalar fallback value in 'example' mode
+  if (SCALAR_TYPES.includes(obj.type)) {
+    if (mode === 'type') {
+      return obj.type;
+    }
+    if (mode === 'example') {
+      return fallbackScalarExample(obj);
+    }
+  }
+
+  // Avoid emitting raw schema metadata for object/array schemas without properties/items
+  if (mode === 'example' && obj.type === 'object') {
+    return obj.hasOwnProperty('default') && obj.default !== undefined ? obj.default : {};
+  }
+  if (mode === 'example' && obj.type === 'array') {
+    return obj.hasOwnProperty('default') && obj.default !== undefined ? obj.default : [];
   }
 
   // Handle arrays, assuming each item might be an object with its own structure
