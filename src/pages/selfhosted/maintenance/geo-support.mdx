@@ -27,9 +27,12 @@ After downloading, the management system prepares the databases for use. If the 
 The GeoLite2 databases are updated twice a week to reflect changes in geolocation data. It's crucial to keep your
 local GeoLite2 databases updated. When the `management` service is started, the service will query the [Download URLs](#downloading-the-databases) to check 
 if the current database is outdated. If the database is outdated or does not exist, the files will be downloaded
-and loaded automatically. Restarting the `management` service will trigger the update check.
+and loaded automatically. If both databases already exist, the server starts with them and downloads newer ones in the background. Restarting the `management` service will trigger the update check.
 
-This behavior can be disabled by passing the `--disable-geolite-update` flag to the `management` command or by setting
+When newer databases arrive, the server looks up the location of each peer again and updates connected peers. If an update fails, the server
+keeps using the existing databases. It logs a warning and tries again after 1 minute, then waits longer each time, up to 1 hour.
+
+Automatic updates can be disabled by passing the `--disable-geolite-update` flag to the `management` command or by setting
 `disableGeoliteUpdate: true` in the [combined configuration file](https://github.com/netbirdio/netbird/blob/318cf59d660ef6195f86b8982d38acb891c0beb6/combined/config-simple.yaml.example#L81):
 
 ```yaml
@@ -40,19 +43,17 @@ When disabled, the service will download the geolite databases only if there is 
 most recent date will be loaded if more than one exists. If a database does not exist, it will be downloaded
 and loaded, but it will not be updated on subsequent restarts of the `management` service.
 
-## Download time at startup
+## Download time at the first start
 
-By default, the management server waits for the downloads before it starts. If they don't finish within 120 seconds in total,
-the server exits with an error. The two databases are about 77 MB together, so a first start needs a connection of roughly 5 Mbit/s.
-A database that finished downloading is kept, so the next start only downloads what is missing.
-
-With automatic updates enabled, the server also exits if it can't reach `pkgs.netbird.io`, even when the data directory already has both databases.
-With updates disabled and both databases in place, it makes no requests and the limit has no effect.
+If a database is missing, such as at the first start, the management server waits for the download before it starts. If the download doesn't
+finish within 120 seconds in total, the server exits with an error. The two databases are about 77 MB together, so a first start needs a
+connection of roughly 5 Mbit/s. A database that finished downloading is kept, so the next start only downloads what is missing.
 
 While a download runs, the server logs its progress every 10 seconds.
 
 If your connection is slower, or the server has to start without waiting, set one of the environment variables below on the
-`netbird-server` container, or on `management` in a multi-container deployment. Then recreate the container.
+`netbird-server` container, or on `management` in a multi-container deployment. Then recreate the container. They have no effect once
+both databases are in the data directory.
 
 ### Allow more time
 
@@ -66,15 +67,13 @@ If the value is invalid, for example `300` without a unit, the server logs a war
 
 ### Download in the background
 
-To start the server at once and download the databases while it runs, set:
+To start the server at once and download the missing databases while it runs, set:
 
 ```bash
 NB_GEOLOCATION_ASYNC_DOWNLOAD=true
 ```
 
-If a download fails, the server tries again after 1 minute, then waits longer each time, up to 1 hour. `NB_GEOLOCATION_DOWNLOAD_TIMEOUT` has no effect in this mode.
-
-If the data directory already has both databases, the server uses them until newer ones arrive.
+If the download fails, the server tries again in the same way as for an [update](#updating-the-geo-lite2-database). `NB_GEOLOCATION_DOWNLOAD_TIMEOUT` has no effect in this mode.
 
 <Warning>
 Until the server has both databases, the location of every peer that connects is unknown. [Country and Region posture checks](/manage/access-control/posture-checks#country-and-region) then
@@ -102,7 +101,7 @@ This commonly happens when:
 - Outbound access to `pkgs.netbird.io` is **blocked by firewall rules** or proxy restrictions.
 - The server has **no internet access** at all (air-gapped environments).
 
-If the download works but is too slow to finish in time, see [Download time at startup](#download-time-at-startup) instead.
+If the download works but is too slow to finish in time, see [Download time at the first start](#download-time-at-the-first-start) instead.
 
 See [netbirdio/netbird#5216](https://github.com/netbirdio/netbird/pull/5216) for more context on this issue.
 
