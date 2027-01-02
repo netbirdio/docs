@@ -670,6 +670,10 @@ export const docsNavigation = [
                         href: '/selfhosted/enterprise/helm',
                     },
                     {
+                        title: 'MSP',
+                        href: '/selfhosted/enterprise/msp',
+                    },
+                    {
                         title: 'Return to Community Edition',
                         href: '/selfhosted/enterprise/return-to-community',
                     },
